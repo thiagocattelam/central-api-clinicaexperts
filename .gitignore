@@ -1,0 +1,26 @@
+# dependências
+node_modules/
+
+# build
+.next/
+out/
+build/
+*.tsbuildinfo
+next-env.d.ts
+
+# segredos
+.env*
+!.env.example
+*.pem
+
+# histórico de conversas (pode ter dados de clientes)
+dados/
+
+# testes e logs
+coverage/
+*.log
+
+# sistema e ferramentas
+.DS_Store
+.vercel/
+.claude/settings.local.json

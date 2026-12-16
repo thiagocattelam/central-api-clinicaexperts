@@ -1,0 +1,107 @@
+# Central da API Clínica Experts
+
+Chat interno do suporte do Clínica Experts. A pessoa cola a dúvida de um cliente sobre a API
+ou os webhooks e recebe a mensagem pronta para o WhatsApp, com as notas internas separadas.
+
+A IA consulta a documentação oficial na hora e, se preciso, testa a API em uma clínica de testes.
+O que não está confirmado vira "estou verificando com o time técnico" para o cliente e uma
+pendência nas notas da equipe.
+
+## Rodar
+
+Requer Node.js 24 ou mais novo.
+
+```bash
+npm install
+cp .env.example .env.local   # preencha as variáveis
+npm run dev                  # http://localhost:3000
+```
+
+| Variável | Para que serve |
+|---|---|
+| `ANTHROPIC_API_KEY` | Chave da API do Claude. |
+| `CLINICA_EXPERTS_API_KEY` | Chave da API do Clínica Experts. **Use só a de uma clínica de testes:** a IA cria e exclui registros com ela. |
+| `SENHA_ACESSO` | Senha do chat, a mesma para toda a equipe. Sem ela, o app fica livre em desenvolvimento e bloqueado em produção. |
+| `PASTA_CONVERSAS` | Opcional. Pasta do histórico. O padrão é `dados/conversas/`. |
+
+## Como funciona
+
+1. A pergunta vai para o Claude com as instruções e regras de `conhecimento/`.
+2. A IA usa as ferramentas de que precisar:
+   - `consultar_documentacao`: lê o índice e as páginas da
+     [documentação oficial](https://clinicaexperts.readme.io/reference/introduction).
+   - `testar_api`: faz `GET`, `POST` e `DELETE` na clínica de testes. `PUT` e `PATCH` são bloqueados.
+3. A resposta aparece aos poucos. A mensagem do cliente vem em um quadro com botão Copiar.
+4. A conversa é gravada no histórico, visível para toda a equipe.
+
+As duas ferramentas só acessam os endereços permitidos. O bloqueio é feito no código, não nas instruções da IA.
+
+### Modelos
+
+O padrão é o Haiku 5.5. Se ele recusar, cortar a resposta, não devolver texto ou ficar indisponível, o
+Sonnet 5.5 continua do mesmo ponto e, depois dele, o Opus 5.5. A tela mostra qual modelo respondeu.
+
+Isso não detecta uma resposta errada: **revise a mensagem antes de enviar ao cliente.**
+
+Para mudar os modelos ou a ordem, edite `MODELOS` em `lib/claude.ts`.
+
+## Atualizar o conhecimento da IA
+
+| Arquivo em `conhecimento/` | Conteúdo |
+|---|---|
+| `regras-de-negocio.md` | Planos, custos, liberação, painel, CRM, CliniChat e Anna IA. Só o que está em "Confirmado" vai para o cliente. |
+| `base-tecnica.md` | O que foi confirmado por teste ou pelo time técnico, e as pendências. |
+| `system-prompt.md` | Instruções de comportamento e formato da resposta. |
+
+Esses arquivos são lidos a cada conversa nova, sem reiniciar o servidor. Não copie endpoints para eles:
+a IA já os consulta na documentação. Nunca inclua chaves nem dados de pacientes.
+
+## Estrutura
+
+```
+app/           página e rotas (chat, conversas e login)
+componentes/   tela do chat, histórico, resposta e login
+lib/           regras do servidor
+  claude.ts          modelos, fallback e ferramentas da IA
+  documentacao.ts    consulta à documentação
+  testar-api.ts      testes na API
+  mascarar.ts        oculta dados pessoais nas respostas da API
+  conversas.ts       histórico em disco
+  sessao.ts          senha e sessão
+conhecimento/  instruções e regras lidas pela IA
+testes/        testes automáticos
+dados/         histórico (fora do Git)
+```
+
+## Verificar
+
+```bash
+npm test
+npm run tipos
+```
+
+Os testes não usam as chaves nem acessam a internet.
+
+## Produção
+
+```bash
+npm run build
+npm start -- -H 127.0.0.1
+```
+
+- **HTTPS:** deixe o app atrás de um proxy com HTTPS. Sem `-H 127.0.0.1`, ele aceita conexões de toda a rede.
+- **Proxy:** limite nele o tamanho das requisições e as tentativas de login por IP, e envie `X-Forwarded-Proto`,
+  que torna o cookie de sessão exclusivo de HTTPS.
+- **Processo único:** não use serverless nem mais de uma instância. O histórico precisa de disco persistente.
+- **Mudanças no código:** gere o build de novo e reinicie.
+
+Ainda não há no projeto Docker, reinício automático, backup do histórico nem cabeçalhos de segurança.
+
+## Privacidade
+
+- O histórico é um JSON por conversa, sem criptografia e sem prazo para apagar. Ele fica até alguém excluir pela tela.
+- O texto colado vai para o Claude e para o histórico como foi escrito. Só as respostas da API têm dados pessoais
+  ocultados, e essa proteção pode falhar. Não cole chaves nem dados de pacientes.
+- `.env.local` e `dados/` ficam fora do Git.
+
+As decisões e pendências do projeto estão em [`CLAUDE.md`](CLAUDE.md).

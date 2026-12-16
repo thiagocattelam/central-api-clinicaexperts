@@ -1,0 +1,75 @@
+"use client";
+
+import { useState } from "react";
+import type { TrocaSalva } from "../lib/eventos.ts";
+import { separarResposta } from "../lib/resposta.ts";
+
+export type Troca = TrocaSalva & {
+  estado: "gerando" | "pronta" | "erro";
+  aviso?: string;
+  erro?: string;
+};
+
+async function copiarTexto(texto: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(texto);
+    return true;
+  } catch {
+    // Fora de HTTPS ou localhost, a API de área de transferência não existe.
+    const campo = document.createElement("textarea");
+    campo.value = texto;
+    campo.style.position = "fixed";
+    campo.style.opacity = "0";
+    document.body.append(campo);
+    campo.select();
+    const ok = document.execCommand("copy");
+    campo.remove();
+    return ok;
+  }
+}
+
+function MensagemCliente({ texto, pronta }: { texto: string; pronta: boolean }) {
+  const [aviso, setAviso] = useState("Copiar");
+  async function copiar() {
+    setAviso((await copiarTexto(texto)) ? "Copiado" : "Falhou: copie à mão");
+    setTimeout(() => setAviso("Copiar"), 2000);
+  }
+  return (
+    <section className="cliente">
+      <header>
+        <strong>Mensagem para o cliente</strong>
+        <button className="principal" onClick={copiar} disabled={!pronta} aria-live="polite">{aviso}</button>
+      </header>
+      <p className="texto">{texto}</p>
+    </section>
+  );
+}
+
+export function Resposta({ troca }: { troca: Troca }) {
+  const partes = separarResposta(troca.texto);
+  return (
+    <article className="resposta">
+      {troca.testes.length > 0 && (
+        <ul className="testes">
+          {troca.testes.map((t, i) => (
+            <li key={i}><code>{t.metodo} {t.caminho}</code> <span>{t.resultado}</span></li>
+          ))}
+        </ul>
+      )}
+      {partes.map((parte, i) =>
+        parte.tipo === "cliente" ? (
+          <MensagemCliente key={i} texto={parte.texto} pronta={parte.completa && troca.estado === "pronta"} />
+        ) : (
+          <section key={i} className="nota">
+            <strong>Interno, não enviar</strong>
+            <p className="texto">{parte.texto}</p>
+          </section>
+        ),
+      )}
+      {troca.estado === "gerando" && <p className="status" role="status"><span className="pulso" aria-hidden="true" />Analisando…</p>}
+      {troca.estado === "pronta" && troca.modelo && <p className="suave">Respondido por {troca.modelo}</p>}
+      {troca.aviso && <p className="suave">{troca.aviso}</p>}
+      {troca.erro && <p className="erro" role="alert">{troca.erro}</p>}
+    </article>
+  );
+}
