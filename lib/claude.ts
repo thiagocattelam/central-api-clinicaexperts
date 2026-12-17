@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { Conversa } from "./conversas.ts";
+import { salvarDescoberta } from "./descobertas.ts";
 import { consultarDocumentacao, INDICE } from "./documentacao.ts";
 import type { Evento } from "./eventos.ts";
 import { METODOS, testarApi, type Metodo } from "./testar-api.ts";
@@ -10,14 +11,15 @@ type ResultadoFerramenta = Anthropic.Beta.Messages.BetaToolResultBlockParam;
 // Ordem de tentativa em cada pergunta: se um modelo falhar, o próximo continua do mesmo ponto.
 // O fallback é feito aqui porque o do servidor não existe para o Haiku 5.5.
 export const MODELOS = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"];
-const MAX_RODADAS_DE_FERRAMENTA = 12;
+const MAX_RODADAS_DE_FERRAMENTA = 16;
 
 const TESTAR_API: Anthropic.Beta.Messages.BetaTool = {
   name: "testar_api",
   description:
-    "Faz uma requisição GET, POST ou DELETE na API do Clínica Experts, na clínica de testes, e devolve o status HTTP e o corpo. " +
+    "Faz uma requisição na API do Clínica Experts, na clínica de testes, e devolve o status HTTP e o corpo. " +
     "Use para confirmar como a API se comporta quando a documentação e a base técnica não respondem ou parecem divergir. " +
-    "POST e DELETE mudam dados de verdade nessa clínica. Dados pessoais vêm como [oculto].",
+    "Tudo menos GET muda dados de verdade nessa clínica. PUT e PATCH só funcionam em registro criado por POST nesta conversa. " +
+    "Dados pessoais vêm como [oculto].",
   strict: true,
   input_schema: {
     type: "object",
@@ -30,7 +32,7 @@ const TESTAR_API: Anthropic.Beta.Messages.BetaTool = {
       },
       corpo: {
         type: ["string", "null"],
-        description: "Corpo do POST, como texto JSON. Use null em GET e DELETE.",
+        description: "Corpo de POST, PUT ou PATCH, como texto JSON. Use null em GET e DELETE.",
       },
     },
     required: ["metodo", "caminho", "corpo"],
@@ -55,6 +57,31 @@ const CONSULTAR_DOCUMENTACAO: Anthropic.Beta.Messages.BetaTool = {
       },
     },
     required: ["pagina"],
+    additionalProperties: false,
+  },
+};
+
+const SALVAR_DESCOBERTA: Anthropic.Beta.Messages.BetaTool = {
+  name: "salvar_descoberta",
+  description:
+    "Guarda, para as próximas conversas, algo que um teste desta conversa confirmou sobre a API e que a documentação " +
+    "não diz ou diz errado. Só aceita se o teste citado tiver sido feito nesta conversa.",
+  strict: true,
+  input_schema: {
+    type: "object",
+    properties: {
+      texto: {
+        type: "string",
+        description: "O fato, em uma ou duas frases, com o endpoint. Só o que o teste mostrou, sem suposições nem dados de registros.",
+      },
+      metodo: { type: "string", enum: [...METODOS], description: "Método do teste que confirma o fato." },
+      caminho: { type: "string", description: "Caminho desse teste, exatamente como foi enviado a testar_api." },
+      substitui: {
+        type: ["string", "null"],
+        description: 'Código da descoberta que esta corrige, como "D3". Use null para uma nova.',
+      },
+    },
+    required: ["texto", "metodo", "caminho", "substitui"],
     additionalProperties: false,
   },
 };
@@ -90,7 +117,7 @@ async function chamar(
       output_config: { effort: "medium" },
       cache_control: { type: "ephemeral" },
       system: [{ type: "text", text: conversa.sistema, cache_control: { type: "ephemeral" } }],
-      tools: [CONSULTAR_DOCUMENTACAO, TESTAR_API],
+      tools: [CONSULTAR_DOCUMENTACAO, TESTAR_API, SALVAR_DESCOBERTA],
       tool_choice: { type: podeUsarFerramenta ? "auto" : "none" },
       messages: conversa.mensagens,
     },
@@ -123,6 +150,7 @@ async function chamar(
 }
 
 async function executar(
+  { registro }: Conversa,
   bloco: Anthropic.Beta.Messages.BetaToolUseBlock,
   enviar: (e: Evento) => void,
   sinal: AbortSignal,
@@ -136,12 +164,24 @@ async function executar(
     enviar({ tipo: "teste", metodo: "Documentação", caminho: pagina, resultado: r.status ? `HTTP ${r.status}` : r.conteudo });
     return { ...base, is_error: !r.ok, content: r.conteudo };
   }
+  if (bloco.name === SALVAR_DESCOBERTA.name) {
+    const { texto, metodo, caminho, substitui } = entrada;
+    if (typeof texto !== "string" || typeof metodo !== "string" || typeof caminho !== "string" || (substitui != null && typeof substitui !== "string")) {
+      return { ...base, is_error: true, content: "Chamada inválida: informe `texto`, `metodo`, `caminho` e `substitui` (código ou null)." };
+    }
+    const r = await salvarDescoberta({ texto, metodo, caminho, substitui }, registro).catch((erro: Error) => {
+      console.error("[descobertas] falha ao gravar:", erro.message);
+      return { ok: false, id: undefined, conteudo: "Não salva: falha ao gravar o arquivo. Siga com a resposta." };
+    });
+    enviar({ tipo: "teste", metodo: "Descoberta", caminho: r.id ?? "", resultado: r.ok ? `salva: ${texto}` : r.conteudo });
+    return { ...base, is_error: !r.ok, content: r.conteudo };
+  }
   const { metodo, caminho, corpo } = entrada;
   const corpoValido = corpo == null || typeof corpo === "string";
   if (bloco.name !== TESTAR_API.name || typeof metodo !== "string" || typeof caminho !== "string" || !corpoValido) {
     return { ...base, is_error: true, content: "Chamada inválida: informe `metodo`, `caminho` e `corpo` (texto JSON ou null)." };
   }
-  const r = await testarApi({ metodo: metodo as Metodo, caminho, corpo: corpo as string | null | undefined }, sinal);
+  const r = await testarApi({ metodo: metodo as Metodo, caminho, corpo: corpo as string | null | undefined }, sinal, registro);
   enviar({ tipo: "teste", metodo, caminho, resultado: r.status ? `HTTP ${r.status}` : r.conteudo });
   // Um 404 ou 422 é um resultado útil do teste; só é erro quando não houve resposta.
   return { ...base, is_error: r.status === undefined, content: r.conteudo };
@@ -184,7 +224,7 @@ export async function responder(
       mensagens.push({ role: "assistant", content: blocos });
       const chamadas = blocos.filter((b) => b.type === "tool_use");
       if (chamadas.length === 0) return;
-      const resultados = await Promise.all(chamadas.map((c) => executar(c, enviar, sinal)));
+      const resultados = await Promise.all(chamadas.map((c) => executar(conversa, c, enviar, sinal)));
       mensagens.push({ role: "user", content: resultados });
       enviar({ tipo: "texto", texto: "\n\n" });
       textoAceito += textoRodada + "\n\n";
