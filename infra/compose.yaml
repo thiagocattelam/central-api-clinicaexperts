@@ -1,0 +1,20 @@
+# Postgres local, só para desenvolvimento e testes. Mesma versão principal do Neon.
+name: central-api
+services:
+  database:
+    image: postgres:18.7-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: central_api
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "127.0.0.1:5434:5432" # só esta máquina acessa
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "central_api"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+volumes:
+  database:

@@ -1,0 +1,40 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "./generated"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Conversa {
+  id          String    @id @db.Uuid
+  titulo      String
+  mensagens   Json      @db.Json
+  trocas      Json      @db.Json
+  registro    Json?     @db.Json
+  usadaEm     DateTime  @map("usada_em") @db.Timestamptz(6)
+  ocupadaAte  DateTime? @map("ocupada_ate") @db.Timestamptz(6)
+  sistemaHash String?   @map("sistema_hash")
+
+  @@index([usadaEm(sort: Desc)], map: "conversas_usada_em")
+  @@map("conversas")
+}
+
+model Descoberta {
+  id      Int      @id
+  data    DateTime @db.Date
+  metodo  String
+  caminho String
+  status  Int      @db.SmallInt
+  texto   String   @unique
+
+  @@map("descobertas")
+}
+
+model pgmigrations {
+  id     Int      @id @default(autoincrement())
+  name   String   @db.VarChar(255)
+  run_on DateTime @db.Timestamp(6)
+}
