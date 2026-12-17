@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { Custo, TrocaSalva } from "../lib/eventos.ts";
-import { separarResposta } from "../lib/resposta.ts";
+import { resumirTestes, separarNota, separarResposta } from "../lib/resposta.ts";
 
 export type Troca = TrocaSalva & {
   estado: "gerando" | "pronta" | "erro";
@@ -64,14 +64,18 @@ function CustoDaResposta({ custo }: { custo: Custo }) {
 
 export function Resposta({ troca }: { troca: Troca }) {
   const partes = separarResposta(troca.texto);
+  const ultimo = troca.testes.at(-1);
   return (
     <article className="resposta">
       {troca.testes.length > 0 && (
-        <ul className="testes">
-          {troca.testes.map((t, i) => (
-            <li key={i}><code>{t.metodo} {t.caminho}</code> <span>{t.resultado}</span></li>
-          ))}
-        </ul>
+        <details className="testes">
+          <summary>{resumirTestes(troca.testes)}</summary>
+          <ul>
+            {troca.testes.map((t, i) => (
+              <li key={i}><code>{t.metodo} {t.caminho}</code> <span>{t.resultado}</span></li>
+            ))}
+          </ul>
+        </details>
       )}
       {partes.map((parte, i) =>
         parte.tipo === "cliente" ? (
@@ -79,11 +83,23 @@ export function Resposta({ troca }: { troca: Troca }) {
         ) : (
           <section key={i} className="nota">
             <strong>Interno, não enviar</strong>
-            <p className="texto">{parte.texto}</p>
+            {separarNota(parte.texto).map((bloco, j) => (
+              <div key={j}>
+                {bloco.titulo && <h3>{bloco.titulo}</h3>}
+                <p className="texto">{bloco.texto}</p>
+              </div>
+            ))}
           </section>
         ),
       )}
-      {troca.estado === "gerando" && <p className="status" role="status"><span className="pulso" aria-hidden="true" />Analisando…</p>}
+      {troca.estado === "gerando" && (
+        <div className="status">
+          <span className="pulso" aria-hidden="true" />
+          <span role="status">Analisando…</span>
+          {/* Fora do role="status", para o leitor de tela não anunciar cada consulta. */}
+          {ultimo && <span className="etapa">{ultimo.metodo} {ultimo.caminho}</span>}
+        </div>
+      )}
       {troca.estado === "pronta" && troca.modelo && <p className="suave">Respondido por {troca.modelo}</p>}
       {troca.estado !== "gerando" && troca.custo && <CustoDaResposta custo={troca.custo} />}
       {troca.aviso && <p className="suave">{troca.aviso}</p>}

@@ -16,7 +16,7 @@
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--fundo); color: var(--texto); font-size: 16px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
-h1, h2, p, ul { margin: 0; }
+h1, h2, h3, p, ul { margin: 0; }
 ul { padding: 0; list-style: none; }
 h1 { font-size: 1.0625rem; line-height: 1.3; }
 button, input, textarea { font: inherit; color: inherit; }
@@ -111,14 +111,17 @@ input { width: 100%; min-height: 44px; padding: .6rem .8rem; border: 1px solid v
 .cliente { border: 1px solid var(--destaque); border-radius: var(--raio); background: var(--painel); }
 .cliente header { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .5rem .5rem .5rem 1rem; border-bottom: 1px solid var(--borda); }
 .cliente .texto { padding: 1rem; }
-.nota { padding: .8rem 1rem; border-radius: var(--raio); background: var(--nota); font-size: .9375rem; }
-.testes { display: grid; gap: .25rem; font-size: .875rem; color: var(--suave); overflow-wrap: anywhere; }
-.testes span { font-variant-numeric: tabular-nums; }
+.nota { display: grid; gap: .75rem; padding: .8rem 1rem; border-radius: var(--raio); background: var(--nota); font-size: .9375rem; }
+.nota h3 { font-size: .875rem; line-height: 1.5; color: var(--suave); }
+.testes { font-size: .875rem; color: var(--suave); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.testes summary { width: fit-content; max-width: 100%; cursor: pointer; }
+.testes ul { display: grid; gap: .25rem; padding-top: .5rem; }
 .custo { color: var(--suave); font-size: .875rem; font-variant-numeric: tabular-nums; }
 .custo summary { width: fit-content; cursor: pointer; }
 .custo p { padding-top: .25rem; }
 .status { display: flex; align-items: center; gap: .5rem; }
-.pulso { width: 8px; height: 8px; border-radius: 50%; background: var(--destaque); animation: pulso 1.2s ease-in-out infinite; }
+.status .etapa { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pulso { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--destaque); animation: pulso 1.2s ease-in-out infinite; }
 @keyframes pulso { 50% { opacity: .25; } }
 
 /* Campo de envio */
