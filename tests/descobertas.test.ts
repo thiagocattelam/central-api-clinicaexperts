@@ -1,23 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { after, before, test } from "node:test";
 import { lerDescobertas, salvarDescoberta } from "../lib/descobertas.ts";
+import { usarBancoDeTeste } from "./db.ts";
 import type { Registro } from "../lib/testar-api.ts";
 
-let pasta: string;
+usarBancoDeTeste();
 const chaveOriginal = process.env.CLINICA_EXPERTS_API_KEY;
-before(async () => {
-  pasta = await mkdtemp(path.join(tmpdir(), "descobertas-"));
-  process.env.ARQUIVO_DESCOBERTAS = path.join(pasta, "sub", "d.md");
-  process.env.CLINICA_EXPERTS_API_KEY = "chave-secreta";
-});
-after(async () => {
-  delete process.env.ARQUIVO_DESCOBERTAS;
+before(() => { process.env.CLINICA_EXPERTS_API_KEY = "chave-secreta"; });
+after(() => {
   if (chaveOriginal === undefined) delete process.env.CLINICA_EXPERTS_API_KEY;
   else process.env.CLINICA_EXPERTS_API_KEY = chaveOriginal;
-  await rm(pasta, { recursive: true });
 });
 
 const uuid = "00000000-0000-4000-8000-000000000001";

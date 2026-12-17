@@ -1,51 +1,90 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { after, before, test } from "node:test";
-import { buscarConversa, criarConversa, excluirConversa, listarConversas, salvarTroca, tituloDe } from "../lib/conversas.ts";
+import { test } from "node:test";
+import { db } from "../lib/db.ts";
+import {
+  criarConversa, excluirConversa, lerConversa, liberarConversa, listarConversas, ocuparConversa, salvarTroca, tituloDe, type Conversa,
+} from "../lib/conversas.ts";
+import { usarBancoDeTeste } from "./db.ts";
 
-let pasta: string;
-before(async () => {
-  pasta = await mkdtemp(path.join(tmpdir(), "conversas-"));
-  process.env.PASTA_CONVERSAS = pasta;
-});
-after(() => rm(pasta, { recursive: true, force: true }));
+usarBancoDeTeste();
 
-const esquecer = () => (globalThis as unknown as { __conversas: Map<string, unknown> }).__conversas.clear();
+const troca = (pergunta: string) => ({ pergunta, texto: "Use page.", testes: [] });
+async function ocupar(id: string): Promise<Conversa> {
+  const c = await ocuparConversa(id);
+  assert.ok(c && c !== "ocupada");
+  return c;
+}
 
-test("salva, lista, reabre do disco e exclui", async () => {
+test("salva, lista, reabre e exclui", async () => {
   const c = await criarConversa();
   assert.deepEqual(await listarConversas(), [], "conversa sem resposta não entra no histórico");
-  c.mensagens.push({ role: "user", content: "Como pagino?" });
+  c.mensagens.push({ role: "user", content: "Como pagino? 😀 \0" });
   c.mensagens.push({ role: "assistant", content: [{ type: "thinking", thinking: "", signature: "x" }, { type: "text", text: "Use page." }] });
-  await salvarTroca(c, { pergunta: "Como pagino?", texto: "Use page.", testes: [] });
-  assert.equal((await stat(path.join(pasta, `${c.id}.json`))).mode & 0o777, 0o600);
+  await salvarTroca(c, troca("Como pagino? 😀 \0"));
+  // Conferida no Postgres: pelo Prisma, o erro de fuso da escrita e o da leitura se anulam.
+  const [{ atraso }] = await db().$queryRaw<{ atraso: number }[]>`
+    select abs(extract(epoch from now() - usada_em))::int as atraso from conversas where id = ${c.id}::uuid`;
+  assert.ok(atraso < 60, "a hora é gravada certa, mesmo com o servidor em outro fuso");
+  assert.deepEqual((await lerConversa(c.id))?.trocas, [troca("Como pagino? 😀 \0")]);
+  assert.deepEqual((await listarConversas()).map((r) => r.titulo), ["Como pagino? 😀"]);
 
-  esquecer(); // simula o reinício do servidor
-  const reaberta = await buscarConversa(c.id);
-  assert.equal(reaberta?.trocas[0].texto, "Use page.");
-  assert.deepEqual(reaberta?.mensagens, [
-    { role: "user", content: "Como pagino?" },
-    { role: "assistant", content: [{ type: "text", text: "Use page." }] }, // sem o raciocínio, preso às instruções antigas
-  ]);
-  assert.match(reaberta!.sistema, /<base_tecnica>/);
-  assert.deepEqual((await listarConversas()).map((r) => r.titulo), ["Como pagino?"]);
+  const reaberta = await ocupar(c.id);
+  assert.equal(JSON.stringify(reaberta.mensagens), JSON.stringify(c.mensagens), "com as mesmas instruções, volta idêntica");
+  assert.match(reaberta.sistema, /<base_tecnica>/);
+  await liberarConversa(reaberta);
 
-  await excluirConversa(c.id);
-  assert.equal(await buscarConversa(c.id), undefined);
-  assert.deepEqual(await readdir(pasta), []);
+  await db().conversa.update({ where: { id: c.id }, data: { sistemaHash: "outras instruções" } });
+  const mudou = await ocupar(c.id);
+  assert.deepEqual(mudou.mensagens[1].content, [{ type: "text", text: "Use page." }], "sem o raciocínio, preso às instruções antigas");
+  await liberarConversa(mudou);
+
+  assert.equal(await excluirConversa(c.id), true);
+  assert.equal(await lerConversa(c.id), undefined);
+  assert.equal(await ocuparConversa(c.id), undefined);
 });
 
-test("não usa id fora do formato como caminho e ignora arquivo corrompido", async () => {
-  await writeFile(path.join(pasta, "segredo.json"), "{}");
+test("só uma requisição por vez ocupa a conversa, que não pode ser excluída enquanto isso", async () => {
+  const c = await criarConversa();
+  assert.equal(await ocuparConversa(c.id), "ocupada");
+  assert.equal(await excluirConversa(c.id), false);
+  c.registro.criados.push("/rooms/7");
+  await liberarConversa(c);
+
+  const tentativas = await Promise.all(Array.from({ length: 8 }, () => ocuparConversa(c.id)));
+  const [unica, ...resto] = tentativas.filter((t) => t !== "ocupada");
+  assert.equal(resto.length, 0);
+  assert.deepEqual((unica as Conversa).registro.criados, ["/rooms/7"], "o registro sobrevive a uma resposta com erro");
+});
+
+test("trava vencida é retomada, e quem a perdeu não sobrescreve", async () => {
+  const velha = await criarConversa();
+  velha.ocupadaAte = new Date(Date.now() - 1000);
+  await db().conversa.update({ where: { id: velha.id }, data: { ocupadaAte: velha.ocupadaAte } });
+  const nova = await ocupar(velha.id);
+  await assert.rejects(salvarTroca(velha, troca("velha")), /trava venceu/);
+  await liberarConversa(velha);
+  assert.equal(await ocuparConversa(velha.id), "ocupada", "quem perdeu a trava também não solta a do outro");
+  await salvarTroca(nova, troca("nova"));
+  assert.deepEqual((await lerConversa(velha.id))?.trocas.map((t) => t.pergunta), ["nova"]);
+});
+
+test("limpa só as antigas que nunca tiveram resposta", async () => {
+  const antiga = new Date(Date.now() - 48 * 60 * 60_000);
+  const [vazia, respondida] = [await criarConversa(), await criarConversa()];
+  await liberarConversa(vazia);
+  await salvarTroca(respondida, troca("fica"));
+  await db().conversa.updateMany({ where: { id: { in: [vazia.id, respondida.id] } }, data: { usadaEm: antiga } });
+  await criarConversa();
+  assert.equal(await lerConversa(vazia.id), undefined);
+  assert.ok(await lerConversa(respondida.id));
+});
+
+test("id fora do formato não chega ao banco", async () => {
   for (const id of ["segredo", "../segredo", "", "a/b"]) {
-    assert.equal(await buscarConversa(id), undefined);
-    await excluirConversa(id);
+    assert.equal(await lerConversa(id), undefined);
+    assert.equal(await ocuparConversa(id), undefined);
+    assert.equal(await excluirConversa(id), true);
   }
-  assert.ok((await readdir(pasta)).includes("segredo.json"));
-  await writeFile(path.join(pasta, "00000000-0000-4000-8000-000000000000.json"), "{quebrado");
-  assert.deepEqual(await listarConversas(), []);
 });
 
 test("título em uma linha e com limite", () => {
