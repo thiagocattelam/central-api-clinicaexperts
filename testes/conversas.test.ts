@@ -18,13 +18,17 @@ test("salva, lista, reabre do disco e exclui", async () => {
   const c = await criarConversa();
   assert.deepEqual(await listarConversas(), [], "conversa sem resposta não entra no histórico");
   c.mensagens.push({ role: "user", content: "Como pagino?" });
+  c.mensagens.push({ role: "assistant", content: [{ type: "thinking", thinking: "", signature: "x" }, { type: "text", text: "Use page." }] });
   await salvarTroca(c, { pergunta: "Como pagino?", texto: "Use page.", testes: [] });
   assert.equal((await stat(path.join(pasta, `${c.id}.json`))).mode & 0o777, 0o600);
 
   esquecer(); // simula o reinício do servidor
   const reaberta = await buscarConversa(c.id);
   assert.equal(reaberta?.trocas[0].texto, "Use page.");
-  assert.equal(reaberta?.mensagens.length, 1);
+  assert.deepEqual(reaberta?.mensagens, [
+    { role: "user", content: "Como pagino?" },
+    { role: "assistant", content: [{ type: "text", text: "Use page." }] }, // sem o raciocínio, preso às instruções antigas
+  ]);
   assert.match(reaberta!.sistema, /<base_tecnica>/);
   assert.deepEqual((await listarConversas()).map((r) => r.titulo), ["Como pagino?"]);
 
