@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
-import { Chat } from "../componentes/Chat.tsx";
-import { Login } from "../componentes/Login.tsx";
+import { Chat } from "../components/Chat.tsx";
+import { Login } from "../components/Login.tsx";
 import { acessoPermitido, COOKIE_SESSAO, modoAcesso } from "../lib/sessao.ts";
 
 export default async function Pagina() {

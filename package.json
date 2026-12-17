@@ -10,19 +10,32 @@
     "dev": "next dev -H 127.0.0.1",
     "build": "next build",
     "start": "next start",
-    "tipos": "tsc --noEmit",
-    "test": "node --test \"testes/**/*.test.ts\""
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"tests/**/*.test.ts\"",
+    "db:import": "node --env-file=.env.local infra/import-data.ts",
+    "postinstall": "prisma generate",
+    "db:new": "node-pg-migrate create -m infra/migrations -j sql --template-file-name infra/migration-template.sql",
+    "db:migrate": "node --env-file-if-exists=.env.local node_modules/node-pg-migrate/bin/node-pg-migrate.js up -m infra/migrations",
+    "db:pull": "prisma db pull && prisma generate",
+    "db:up": "docker compose -f infra/compose.yaml up -d --wait",
+    "db:migrate:production": "node --env-file=.env.production node_modules/node-pg-migrate/bin/node-pg-migrate.js up -m infra/migrations -d DATABASE_URL_UNPOOLED"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
     "next": "^16.5.2",
+    "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "node-pg-migrate": "^9.0.1",
+    "prisma": "^7.10.1",
     "typescript": "^7.0.2"
   }
 }

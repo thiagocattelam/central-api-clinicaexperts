@@ -24,3 +24,6 @@ coverage/
 .DS_Store
 .vercel/
 .claude/settings.local.json
+
+# cliente do Prisma, gerado no npm install
+infra/generated/

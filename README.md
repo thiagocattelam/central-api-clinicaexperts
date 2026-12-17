@@ -9,11 +9,13 @@ pendência nas notas da equipe.
 
 ## Rodar
 
-Requer Node.js 24 ou mais novo.
+Requer Node.js 24 ou mais novo e Docker.
 
 ```bash
 npm install
 cp .env.example .env.local   # preencha as variáveis
+npm run db:up                # sobe o Postgres local, na porta 5434
+npm run db:migrate           # cria as tabelas
 npm run dev                  # http://localhost:3000
 ```
 
@@ -22,8 +24,8 @@ npm run dev                  # http://localhost:3000
 | `ANTHROPIC_API_KEY` | Chave da API do Claude. |
 | `CLINICA_EXPERTS_API_KEY` | Chave da API do Clínica Experts. **Use só a de uma clínica de testes:** a IA cria, altera e exclui registros com ela. |
 | `SENHA_ACESSO` | Senha do chat, a mesma para toda a equipe. Sem ela, o app fica livre em desenvolvimento e bloqueado em produção. |
-| `PASTA_CONVERSAS` | Opcional. Pasta do histórico. O padrão é `dados/conversas/`. |
-| `ARQUIVO_DESCOBERTAS` | Opcional. Arquivo das descobertas. O padrão é `dados/descobertas.md`. |
+| `DATABASE_URL` | Postgres com o histórico e as descobertas. |
+| `DATABASE_URL_TESTE` | Opcional. Servidor Postgres em que os testes criam um banco temporário. O padrão é o de `infra/compose.yaml`. |
 
 ## Como funciona
 
@@ -69,20 +71,20 @@ todas as chamadas da pergunta, inclusive as do modelo que falhou, e não inclui 
 | `base-tecnica.md` | O que foi confirmado por teste ou pelo time técnico, e as pendências. |
 | `system-prompt.md` | Instruções de comportamento e formato da resposta. |
 
-Esses arquivos são lidos a cada conversa nova, sem reiniciar o servidor. Não copie endpoints para eles:
+Esses arquivos são lidos a cada pergunta, sem reiniciar o servidor. Não copie endpoints para eles:
 a IA já os consulta na documentação. Nunca inclua chaves nem dados de pacientes.
 
 ### Descobertas
 
-A IA testa na API o que a documentação não responde e salva o que confirmou em `dados/descobertas.md`, com data,
+A IA testa na API o que a documentação não responde e salva o que confirmou na tabela `descobertas`, com data,
 requisição e status. O código só aceita se o teste aconteceu na mesma conversa, mas não sabe se a conclusão está
-certa: **revise o arquivo de vez em quando** e corrija ou apague o que estiver errado. `conhecimento/` sempre prevalece.
+certa: **revise a lista de vez em quando** (`npx prisma studio`) e corrija ou apague o que estiver errado. `conhecimento/` sempre prevalece.
 
 ## Estrutura
 
 ```
 app/           página e rotas (chat, conversas e login)
-componentes/   tela do chat, histórico, resposta e login
+components/    tela do chat, histórico, resposta e login
 lib/           regras do servidor
   claude.ts          modelos, fallback e ferramentas da IA
   custo.ts           preços e custo de cada pergunta
@@ -90,21 +92,40 @@ lib/           regras do servidor
   testar-api.ts      testes na API
   descobertas.ts     memória do que a IA testou
   mascarar.ts        oculta dados pessoais nas respostas da API
-  conversas.ts       histórico em disco
+  conversas.ts       histórico e trava de conversa ocupada
+  db.ts              conexão com o Postgres
   sessao.ts          senha e sessão
 conhecimento/  instruções e regras lidas pela IA
-testes/        testes automáticos
-dados/         histórico e descobertas (fora do Git)
+tests/         testes automáticos
+infra/
+  compose.yaml       Postgres local em Docker
+  migrations/        migrations em SQL, só de UP
+  schema.prisma      gerado a partir do banco
+  import-data.ts     carga inicial dos arquivos antigos de dados/
+dados/         arquivos antigos, que o app não usa mais (fora do Git)
 ```
 
 ## Verificar
 
 ```bash
 npm test
-npm run tipos
+npm run typecheck
 ```
 
-Os testes não usam as chaves nem acessam a internet.
+Os testes não usam as chaves nem acessam a internet. Eles criam um banco temporário no Postgres local (`npm run db:up`) e o apagam no fim.
+
+## Banco de dados
+
+| Comando | O que faz |
+|---|---|
+| `npm run db:up` | Sobe o Postgres local em Docker. |
+| `npm run db:new nome` | Cria uma migration em `infra/migrations/`. |
+| `npm run db:migrate` | Aplica as migrations pendentes. |
+| `npm run db:migrate:production` | Aplica as migrations no Neon, com a `DATABASE_URL_UNPOOLED` do `.env.production`. |
+| `npm run db:pull` | Atualiza o `schema.prisma` e o cliente a partir do banco. |
+| `npm run db:import` | Carga inicial: copia os arquivos antigos de `dados/` e confere byte a byte. Não use depois que o app passar a gravar no banco. |
+
+O schema só muda por migration, e elas são só de UP. As regras estão em [`AGENTS.md`](AGENTS.md).
 
 ## Produção
 
@@ -116,14 +137,15 @@ npm start -- -H 127.0.0.1
 - **HTTPS:** deixe o app atrás de um proxy com HTTPS. Sem `-H 127.0.0.1`, ele aceita conexões de toda a rede.
 - **Proxy:** limite nele o tamanho das requisições e as tentativas de login por IP, e envie `X-Forwarded-Proto`,
   que torna o cookie de sessão exclusivo de HTTPS.
-- **Processo único:** não use serverless nem mais de uma instância. O histórico precisa de disco persistente.
+- **Várias instâncias:** podem rodar juntas. Todo o estado fica no Postgres.
+- **Migrations:** rode `npm run db:migrate` antes de subir uma versão que dependa delas.
 - **Mudanças no código:** gere o build de novo e reinicie.
 
 Ainda não há no projeto Docker, reinício automático, backup do histórico nem cabeçalhos de segurança.
 
 ## Privacidade
 
-- O histórico é um JSON por conversa, sem criptografia e sem prazo para apagar. Ele fica até alguém excluir pela tela.
+- O histórico fica no Postgres, sem criptografia própria e sem prazo para apagar. Ele fica até alguém excluir pela tela.
 - O texto colado vai para o Claude e para o histórico como foi escrito. Só as respostas da API têm dados pessoais
   ocultados, e essa proteção pode falhar. Não cole chaves nem dados de pacientes.
 - `.env.local` e `dados/` ficam fora do Git.

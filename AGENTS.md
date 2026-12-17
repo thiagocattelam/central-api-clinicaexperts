@@ -15,3 +15,28 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+# Banco de dados
+
+Postgres, com Prisma para ler e gravar e node-pg-migrate para o schema.
+
+**Nunca altere o schema sem uma migration, em nenhum banco (local, testes ou Neon).** Isso vale para tabelas, colunas,
+índices, restrições, tipos, funções e configurações do banco. É proibido:
+
+- rodar DDL (`create`, `alter`, `drop`) direto no banco, por `psql`, script, código do app ou painel do Neon;
+- usar `prisma migrate` ou `prisma db push`;
+- mudar tabelas ou colunas em `infra/schema.prisma` à mão: ele é gerado a partir do banco. Só os nomes dos modelos e campos
+  (`@map`, `@@map`) são escolhidos à mão;
+- editar, renomear ou apagar uma migration que já foi aplicada em algum banco.
+
+**As migrations são só de UP.** Não escreva seção ou arquivo de down nem rode `node-pg-migrate down` ou `redo`.
+Para desfazer algo, crie outra migration.
+
+Para mudar o schema:
+
+1. `npm run db:new nome-da-mudanca` cria o arquivo SQL em `infra/migrations/`. Escreva a mudança nele.
+2. `npm run db:migrate` aplica no banco de `DATABASE_URL`.
+3. `npm run db:pull` atualiza `infra/schema.prisma` e o cliente a partir do banco.
+4. `npm test` cria um banco temporário com todas as migrations e testa o app nele.
+
+Commite a migration e o `schema.prisma` juntos. Criar e apagar bancos temporários de teste não conta como mudança de schema.

@@ -1,6 +1,6 @@
 import { falha, recusarSemAcesso } from "../../../lib/acesso.ts";
 import { explicarErro, responder } from "../../../lib/claude.ts";
-import { buscarConversa, criarConversa, salvarTroca } from "../../../lib/conversas.ts";
+import { criarConversa, liberarConversa, ocuparConversa, salvarTroca } from "../../../lib/conversas.ts";
 import type { Evento, TrocaSalva } from "../../../lib/eventos.ts";
 
 export const runtime = "nodejs";
@@ -15,15 +15,15 @@ export async function POST(req: Request) {
   if (!pergunta) return falha(400, "Escreva a dúvida do cliente.");
   if (pergunta.length > MAX_PERGUNTA) return falha(400, "Texto longo demais. Envie até 20 mil caracteres.");
 
-  const conversa = typeof dados?.conversaId === "string" ? await buscarConversa(dados.conversaId) : await criarConversa();
+  const conversa = typeof dados?.conversaId === "string" ? await ocuparConversa(dados.conversaId) : await criarConversa();
   if (!conversa) return falha(404, "Esta conversa não existe mais. Comece uma nova.");
-  if (conversa.ocupada) return falha(409, "Aguarde a resposta anterior terminar.");
-  conversa.ocupada = true;
-  conversa.usadaEm = Date.now();
+  if (conversa === "ocupada") return falha(409, "Aguarde a resposta anterior terminar.");
 
   const cancelar = new AbortController();
   req.signal.addEventListener("abort", () => cancelar.abort());
   const codificador = new TextEncoder();
+  const liberar = () =>
+    liberarConversa(conversa).catch((erro: Error) => console.error("[conversas] falha ao liberar:", erro.message));
 
   const corpo = new ReadableStream<Uint8Array>({
     async start(saida) {
@@ -51,16 +51,17 @@ export async function POST(req: Request) {
             return false;
           },
         );
+        // Solta antes de avisar a tela, para a próxima pergunta não ser recusada.
+        if (!salva) await liberar();
         enviar({ tipo: "fim", salva });
       } catch (erro) {
+        await liberar();
         if (!cancelar.signal.aborted) {
           // Só nome e mensagem: o objeto completo pode trazer cabeçalhos e a conversa.
           console.error("[chat]", (erro as Error).name, (erro as Error).message);
           enviar({ tipo: "erro", mensagem: explicarErro(erro) });
         }
       } finally {
-        conversa.ocupada = false;
-        conversa.usadaEm = Date.now();
         if (!cancelar.signal.aborted) saida.close();
       }
     },
