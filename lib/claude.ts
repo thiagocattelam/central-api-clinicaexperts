@@ -177,7 +177,7 @@ async function executar(
     }
     const r = await salvarDescoberta({ texto, metodo, caminho, substitui }, registro).catch((erro: Error) => {
       console.error("[descobertas] falha ao gravar:", erro.message);
-      return { ok: false, id: undefined, conteudo: "Não salva: falha ao gravar o arquivo. Siga com a resposta." };
+      return { ok: false, id: undefined, conteudo: "Não salva: falha ao gravar. Siga com a resposta." };
     });
     enviar({ tipo: "teste", metodo: "Descoberta", caminho: r.id ?? "", resultado: r.ok ? `salva: ${texto}` : r.conteudo });
     return { ...base, is_error: !r.ok, content: r.conteudo };

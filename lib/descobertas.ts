@@ -1,12 +1,11 @@
-// Memória da IA: o que ela confirmou testando a API, um item por linha, para usar em conversas futuras.
-// O arquivo fica em dados/, fora do Git, e pode ser editado à mão. Exige um único processo.
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import path from "node:path";
+// Memória da IA: o que ela confirmou testando a API, uma linha por item na tabela descobertas.
+import type { Descoberta as Linha } from "../infra/generated/client.ts";
+import { db, semNulo } from "./db.ts";
 import { mascararTexto } from "./mascarar.ts";
 import type { Registro } from "./testar-api.ts";
 
 const MAX_TEXTO = 400;
-const MAX_ARQUIVO = 40_000; // vai em todas as conversas: o tamanho pesa no custo
+const MAX_TOTAL = 40_000; // vai em todas as conversas: o tamanho pesa no custo
 const CABECALHO = `# Descobertas da IA
 
 Salvas pela própria IA depois de testar na clínica de testes. Corrija ou apague qualquer linha que estiver errada.
@@ -15,22 +14,21 @@ Salvas pela própria IA depois de testar na clínica de testes. Corrija ou apagu
 export type Descoberta = { texto: string; metodo: string; caminho: string; substitui?: string | null };
 export type ResultadoDescoberta = { ok: boolean; id?: string; conteudo: string };
 
-const arquivo = () => process.env.ARQUIVO_DESCOBERTAS || path.join(process.cwd(), "dados", "descobertas.md");
+const formatar = ({ id, data, metodo, caminho, status, texto }: Linha) =>
+  `- D${id} (${data.toISOString().slice(0, 10).split("-").reverse().join("/")}, ${metodo} ${caminho} → ${status}): ${texto}`;
 
+const montar = (linhas: Linha[]) => (linhas.length ? `${CABECALHO}\n${linhas.map(formatar).join("\n")}\n` : "");
+
+/** Todas as descobertas no texto que vai para a IA. */
 export async function lerDescobertas(): Promise<string> {
-  try {
-    return await readFile(arquivo(), "utf8");
-  } catch (erro) {
-    if ((erro as NodeJS.ErrnoException).code === "ENOENT") return "";
-    throw erro;
-  }
+  return montar(await db().descoberta.findMany({ orderBy: { id: "asc" } }));
 }
 
 const UUID = /[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}/gi;
 
 /** Uma linha, sem tags, identificadores, dados pessoais nem chaves. */
 function limpar(texto: string): string {
-  let limpo = texto.replace(/[<>]/g, "").replace(/\s+/g, " ").trim().replace(UUID, "{uuid}");
+  let limpo = semNulo(texto).replace(/[<>]/g, "").replace(/\s+/g, " ").trim().replace(UUID, "{uuid}");
   for (const chave of [process.env.CLINICA_EXPERTS_API_KEY, process.env.ANTHROPIC_API_KEY]) {
     if (chave) limpo = limpo.replaceAll(chave, "[chave oculta]");
   }
@@ -47,16 +45,8 @@ function resumirCaminho(caminho: string): string {
 /** 404 não prova que algo não existe; 401, 403, 429 e 5xx dizem mais da chave ou do momento. */
 const serveDeProva = (status: number) => (status >= 200 && status < 300) || [400, 409, 422].includes(status);
 
-let fila: Promise<unknown> = Promise.resolve();
-
 /** Grava uma descoberta, se o teste citado tiver mesmo acontecido na conversa. */
-export function salvarDescoberta(d: Descoberta, registro: Registro): Promise<ResultadoDescoberta> {
-  const tarefa = fila.then(() => gravar(d, registro));
-  fila = tarefa.catch(() => {}); // uma falha não trava as próximas
-  return tarefa;
-}
-
-async function gravar(d: Descoberta, registro: Registro): Promise<ResultadoDescoberta> {
+export async function salvarDescoberta(d: Descoberta, registro: Registro): Promise<ResultadoDescoberta> {
   const recusar = (conteudo: string) => ({ ok: false, conteudo: `Não salva: ${conteudo}` });
   const teste = registro.testes.findLast((t) => t.metodo === d.metodo && t.caminho === d.caminho);
   if (!teste) return recusar("não há teste com este método e caminho nesta conversa. Informe-os exatamente como no teste.");
@@ -65,28 +55,26 @@ async function gravar(d: Descoberta, registro: Registro): Promise<ResultadoDesco
   if (!texto) return recusar("o texto está vazio.");
   if (texto.length > MAX_TEXTO) return recusar(`resuma em até ${MAX_TEXTO} caracteres.`);
 
-  const atual = (await lerDescobertas()) || CABECALHO + "\n";
-  const ids = [...atual.matchAll(/^- D(\d+) /gm)].map((m) => Number(m[1]));
-  const id = d.substitui || `D${Math.max(0, ...ids) + 1}`;
-  const data = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
-  const linha = `- ${id} (${data}, ${d.metodo} ${resumirCaminho(d.caminho)} → ${teste.status}): ${texto}`;
+  const substituida = d.substitui ? Number(/^D(\d{1,9})$/.exec(d.substitui)?.[1] ?? 0) : undefined;
+  const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }); // AAAA-MM-DD
 
-  let novo: string;
-  if (d.substitui) {
-    const linhas = atual.split("\n");
-    const i = /^D\d+$/.test(d.substitui) ? linhas.findIndex((l) => l.startsWith(`- ${d.substitui} `)) : -1;
-    if (i < 0) return recusar(`a descoberta ${limpar(d.substitui)} não existe.`);
-    linhas[i] = linha;
-    novo = linhas.join("\n");
-  } else {
-    if (atual.includes(`): ${texto}\n`)) return recusar("já existe uma igual.");
-    novo = atual.trimEnd() + "\n" + (ids.length ? "" : "\n") + linha + "\n";
-  }
-  if (novo.length > MAX_ARQUIVO) return recusar("o arquivo está cheio. Avise na nota interna que a equipe precisa revisá-lo.");
-
-  await mkdir(path.dirname(arquivo()), { recursive: true, mode: 0o700 });
-  const temporario = arquivo() + ".tmp";
-  await writeFile(temporario, novo, { mode: 0o600 });
-  await rename(temporario, arquivo());
-  return { ok: true, id, conteudo: `Salva como ${id}.` };
+  return db().$transaction(async (t) => {
+    // Uma gravação por vez, em todas as instâncias: o próximo número e o limite dependem das outras linhas.
+    await t.$executeRaw`select pg_advisory_xact_lock(hashtext('descobertas'))`;
+    const atuais = await t.descoberta.findMany({ orderBy: { id: "asc" } });
+    if (substituida !== undefined && !atuais.some((l) => l.id === substituida)) {
+      return recusar(`a descoberta ${limpar(d.substitui!)} não existe.`);
+    }
+    const outras = atuais.filter((l) => l.id !== substituida);
+    if (outras.some((l) => l.texto === texto)) return recusar("já existe uma igual.");
+    const id = substituida ?? Math.max(0, ...atuais.map((l) => l.id)) + 1;
+    const linha: Linha = {
+      id, data: new Date(hoje), metodo: d.metodo, caminho: resumirCaminho(d.caminho), status: teste.status, texto,
+    };
+    if (montar([...outras, linha]).length > MAX_TOTAL) {
+      return recusar("a lista está cheia. Avise na nota interna que a equipe precisa revisá-la.");
+    }
+    await t.descoberta.upsert({ where: { id }, create: linha, update: linha });
+    return { ok: true, id: `D${id}`, conteudo: `Salva como D${id}.` };
+  });
 }
