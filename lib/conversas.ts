@@ -59,6 +59,15 @@ async function ler(id: string): Promise<Arquivo | undefined> {
   }
 }
 
+/** O raciocínio do Claude só vale com as instruções de quando foi gerado: com outras, a API pode recusar a conversa. */
+function semRaciocinio(mensagens: Conversa["mensagens"]): Conversa["mensagens"] {
+  return mensagens.map((m) =>
+    m.role === "assistant" && Array.isArray(m.content)
+      ? { ...m, content: m.content.filter((b) => b.type !== "thinking" && b.type !== "redacted_thinking") }
+      : m,
+  );
+}
+
 /** Busca na memória e, se não estiver lá, no disco, com o conhecimento atual. */
 export async function buscarConversa(id: string): Promise<Conversa | undefined> {
   // O id vira nome de arquivo: só aceita UUID.
@@ -69,7 +78,7 @@ export async function buscarConversa(id: string): Promise<Conversa | undefined> 
   if (!salva) return undefined;
   const sistema = await carregarConhecimento();
   // Outra requisição pode ter carregado a mesma conversa enquanto esta lia o disco.
-  return conversas.get(id) ?? guardar({ ...salva, registro: salva.registro ?? novoRegistro(), sistema, ocupada: false });
+  return conversas.get(id) ?? guardar({ ...salva, mensagens: semRaciocinio(salva.mensagens), registro: salva.registro ?? novoRegistro(), sistema, ocupada: false });
 }
 
 // Ao colar de uma lista numerada, o número pode vir sozinho na primeira linha ("1\nOi! Tenho...").
