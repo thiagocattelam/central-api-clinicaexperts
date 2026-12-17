@@ -23,6 +23,7 @@ export function Chat() {
   const [pergunta, setPergunta] = useState("");
   const [conversas, setConversas] = useState<ResumoConversa[] | null>(null);
   const [conversaId, setConversaId] = useState<string>();
+  const [erroLista, setErroLista] = useState("");
   const [erroHistorico, setErroHistorico] = useState("");
   const [carregando, setCarregando] = useState(false);
   const [menuAberto, setMenuAberto] = useState(false);
@@ -39,9 +40,9 @@ export function Chat() {
   const listar = useCallback(async () => {
     try {
       setConversas(await pedir<ResumoConversa[]>("/api/conversas"));
-      setErroHistorico("");
+      setErroLista("");
     } catch (erro) {
-      setErroHistorico((erro as Error).message);
+      setErroLista((erro as Error).message);
     }
   }, []);
 
@@ -78,7 +79,7 @@ export function Chat() {
     botaoFechar.current?.focus();
     const aoApertar = (e: globalThis.KeyboardEvent) => e.key === "Escape" && setMenuAberto(false);
     // Ao girar o tablet, a gaveta vira coluna fixa e não pode deixar o painel inerte.
-    const larga = window.matchMedia("(min-width: 801px)");
+    const larga = window.matchMedia("(min-width: 768px)");
     const aoAlargar = () => setMenuAberto(false);
     window.addEventListener("keydown", aoApertar);
     larga.addEventListener("change", aoAlargar);
@@ -165,7 +166,13 @@ export function Chat() {
     }
   }
 
+  function recarregarLista() {
+    setErroLista("");
+    void listar();
+  }
+
   function novaConversa() {
+    setErroHistorico("");
     setConversaId(undefined);
     setTrocas([]);
     marcarEndereco();
@@ -173,8 +180,8 @@ export function Chat() {
     campo.current?.focus();
   }
 
-  async function excluir(conversa: ResumoConversa) {
-    if (!window.confirm(`Excluir a conversa "${conversa.titulo}"? Não dá para desfazer.`)) return;
+  async function excluir(conversa: ResumoConversa): Promise<boolean> {
+    setErroHistorico("");
     try {
       await pedir(`/api/conversas/${conversa.id}`, { method: "DELETE" });
       if (conversa.id === conversaId) {
@@ -183,8 +190,10 @@ export function Chat() {
         marcarEndereco();
       }
       await listar();
+      return true;
     } catch (erro) {
       setErroHistorico((erro as Error).message);
+      return false;
     }
   }
 
@@ -217,9 +226,12 @@ export function Chat() {
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </header>
-        <button className="nova" onClick={novaConversa} disabled={bloqueado}>Nova conversa</button>
-        <Historico conversas={conversas} erro={erroHistorico} atual={conversaId} bloqueado={bloqueado}
-          aoAbrir={abrir} aoExcluir={excluir} />
+        <button className="principal nova" onClick={novaConversa} disabled={bloqueado}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          Nova conversa
+        </button>
+        <Historico conversas={conversas} erroLista={erroLista} erro={erroHistorico} atual={conversaId}
+          bloqueado={bloqueado} aoAbrir={abrir} aoExcluir={excluir} aoRecarregar={recarregarLista} />
       </aside>
       <div className="cortina" onClick={fecharMenu} />
 
@@ -251,15 +263,33 @@ export function Chat() {
         </main>
         <form className="entrada" onSubmit={aoEnviar}>
           <div className="caixa">
-            <textarea ref={campo} aria-label="Dúvida do cliente" placeholder="Cole a dúvida do cliente" rows={2}
-              maxLength={20000} value={pergunta} onChange={(e) => setPergunta(e.target.value)} onKeyDown={aoTeclar} />
-            {gerando ? (
-              <button type="button" onClick={() => controle.current?.abort()}>Parar</button>
-            ) : (
-              <button className="principal" disabled={!pergunta.trim() || carregando}>Enviar</button>
-            )}
+            <div className="escrita">
+              <textarea ref={campo} aria-label="Dúvida do cliente" placeholder="Cole ou escreva a dúvida do cliente" rows={1}
+                maxLength={20000} value={pergunta} onChange={(e) => setPergunta(e.target.value)} onKeyDown={aoTeclar} />
+              {gerando ? (
+                <button type="button" aria-label="Parar" onClick={() => controle.current?.abort()}>
+                  <span className="rotulo">Parar</span>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2" /></svg>
+                </button>
+              ) : (
+                <button className="principal" aria-label="Enviar" disabled={!pergunta.trim() || carregando}>
+                  <span className="rotulo">Enviar</span>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7" /></svg>
+                </button>
+              )}
+            </div>
+            <div className="avisos">
+              <span className="importante">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.2 7.7-8 9-4.8-1.3-8-4.5-8-9V6z" /></svg>
+                Não cole chaves nem dados de pacientes
+              </span>
+              <span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M9 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8M16 3.5a4 4 0 0 1 0 7M19 14.5a6 6 0 0 1 3 5.5v1" /></svg>
+                Histórico visível para toda a equipe
+              </span>
+              <span className="dica">Shift + Enter: nova linha</span>
+            </div>
           </div>
-          <small>Não cole chaves nem dados de pacientes. O histórico é visível para toda a equipe.</small>
         </form>
       </div>
     </div>

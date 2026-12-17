@@ -48,3 +48,11 @@ test("título em uma linha e com limite", () => {
   assert.equal(tituloDe(" Oi,\n\ncomo  vai? "), "Oi, como vai?");
   assert.equal(tituloDe("a".repeat(200)).length, 70);
 });
+
+test("título ignora só o número de lista sozinho na primeira linha", () => {
+  assert.equal(tituloDe("1\nOi! Tenho duas clínicas"), "Oi! Tenho duas clínicas");
+  assert.equal(tituloDe("2.\r\n\r\nComo pagino?"), "Como pagino?");
+  assert.equal(tituloDe("2 clínicas usam a mesma chave?"), "2 clínicas usam a mesma chave?");
+  assert.equal(tituloDe("429\nO que é esse erro?"), "429 O que é esse erro?");
+  assert.equal(tituloDe("1"), "1");
+});

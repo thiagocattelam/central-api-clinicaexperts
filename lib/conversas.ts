@@ -72,8 +72,11 @@ export async function buscarConversa(id: string): Promise<Conversa | undefined> 
   return conversas.get(id) ?? guardar({ ...salva, registro: salva.registro ?? novoRegistro(), sistema, ocupada: false });
 }
 
+// Ao colar de uma lista numerada, o número pode vir sozinho na primeira linha ("1\nOi! Tenho...").
+const NUMERO_DA_LISTA = /^\s*\d{1,2}[.)]?[ \t]*\r?\n\s*(?=\S)/;
+
 export function tituloDe(pergunta: string): string {
-  const linha = pergunta.replace(/\s+/g, " ").trim();
+  const linha = pergunta.replace(NUMERO_DA_LISTA, "").replace(/\s+/g, " ").trim();
   return linha.length > MAX_TITULO ? linha.slice(0, MAX_TITULO - 1).trimEnd() + "…" : linha;
 }
 

@@ -1,7 +1,7 @@
 :root {
   color-scheme: light dark;
-  --fundo: light-dark(#ffffff, #182021);
-  --lateral: light-dark(#eef3f2, #111718);
+  --fundo: light-dark(#ffffff, #1a2122);
+  --lateral: light-dark(#eef3f2, #141b1c);
   --painel: light-dark(#ffffff, #1f292a);
   --realce: light-dark(#dde8e6, #283536);
   --texto: light-dark(#17211f, #e4ebea);
@@ -15,7 +15,7 @@
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--fundo); color: var(--texto); font: 16px/1.5 system-ui, sans-serif; }
+body { margin: 0; background: var(--fundo); color: var(--texto); font-size: 16px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
 h1, h2, p, ul { margin: 0; }
 ul { padding: 0; list-style: none; }
 h1 { font-size: 1.0625rem; line-height: 1.3; }
@@ -35,28 +35,74 @@ input { width: 100%; min-height: 44px; padding: .6rem .8rem; border: 1px solid v
 .suave, .status, small { color: var(--suave); font-size: .875rem; }
 
 /* Estrutura */
-.app { display: grid; grid-template-columns: 18rem minmax(0, 1fr); height: 100dvh; overflow: hidden; }
+.app { display: grid; grid-template-columns: 17.5rem minmax(0, 1fr); height: 100dvh; overflow: hidden; }
 .painel { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .cortina { display: none; }
 
-/* Histórico */
-.lateral { display: flex; flex-direction: column; gap: 1rem; min-height: 0; padding: 1rem .75rem 0; background: var(--lateral); }
-.lateral > header { display: flex; justify-content: space-between; align-items: center; padding-inline: .5rem; }
-.historico { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
-.historico > p { padding: .5rem; }
+/* Barra lateral: as mesmas variáveis do app, com outros valores só aqui dentro. O chat não muda. */
+.lateral {
+  --painel: light-dark(#ffffff, #222c2d);
+  --borda: light-dark(#b4c4c1, #4a5d5b);
+  --texto: light-dark(#17211f, #eef4f3);
+  --suave: light-dark(#536361, #a3b5b3);
+  --destaque: light-dark(#0b6b62, #7fd1c1);
+  --sobre-destaque: light-dark(#ffffff, #0e211d);
+  --perigo: light-dark(#fdebe5, #43271f);
+  --sobre-perigo: light-dark(#7a2413, #ffd3c6);
+  --borda-perigo: light-dark(#c4553a, #e58a72);
+  --raio: 12px;
+  display: flex; flex-direction: column; gap: .75rem; min-height: 0; padding: 1rem .75rem 0; border-right: 1px solid var(--borda); background: var(--lateral); color: var(--texto); font-size: .9375rem;
+}
+.lateral > header { display: flex; justify-content: space-between; align-items: center; padding-inline: .75rem; }
+.lateral h1 { font-size: 1rem; font-weight: 600; }
+.lateral :is(.suave, .status) { font-size: .8125rem; }
+.lateral svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.nova { flex: none; display: flex; align-items: center; gap: .625rem; padding: 0 .75rem; }
+.busca { flex: none; position: relative; color: var(--suave); }
+.busca svg { position: absolute; top: 13px; left: .75rem; pointer-events: none; }
+.busca input { height: 44px; padding: 0 .75rem 0 2.5rem; color: var(--texto); }
+/* O respiro lateral evita que a rolagem corte o contorno de foco. */
+.historico { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-inline: -.25rem; padding: 0 .25rem calc(1rem + env(safe-area-inset-bottom)); scrollbar-width: thin; scrollbar-color: var(--borda) transparent; }
+.historico > p { padding: .5rem .75rem; overflow-wrap: anywhere; }
 .historico section + section { margin-top: 1rem; }
-.historico h2 { padding: .25rem .5rem; font-size: .8125rem; font-weight: 600; color: var(--suave); }
-.historico li { display: flex; align-items: center; border-radius: var(--raio); }
-.historico li:hover { background: color-mix(in srgb, var(--realce) 60%, transparent); }
-.historico li.atual { background: var(--realce); }
-.historico .abrir { flex: 1; min-width: 0; padding-inline: .5rem; border: 0; background: none; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.historico .atual .abrir { font-weight: 600; }
-.historico .icone { color: var(--suave); }
-.historico .icone svg { width: 18px; height: 18px; }
+.historico h2 { padding: .375rem .75rem; font-size: .8125rem; font-weight: 600; color: var(--suave); }
+.historico li { --item: var(--lateral); position: relative; border-radius: var(--raio); background: var(--item); }
+.historico li + li { margin-top: 2px; }
+.historico li:hover { --item: color-mix(in srgb, var(--painel) 60%, var(--lateral)); }
+.historico li.atual { --item: var(--painel); }
+.historico .abrir { display: block; width: 100%; padding: 0 .75rem; border: 0; background: none; color: var(--suave); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.historico li:hover .abrir { color: var(--texto); }
+.historico .abrir:focus-visible { outline-offset: -2px; }
+.historico .atual .abrir { padding-right: 48px; color: var(--texto); font-weight: 600; }
+/* As ações ficam por cima do fim do título, com o fundo do item, para ele não se mover.
+   Os 2px deixam o contorno de foco aparecer inteiro. */
+.historico .acoes { position: absolute; inset: 2px 2px 2px auto; display: flex; align-items: center; padding: 0 2px 0 20px; border-radius: 0 10px 10px 0; background: linear-gradient(to right, transparent, var(--item) 20px); }
+.historico li:not(:hover, :focus-within, .atual) .acoes { opacity: 0; }
+.historico .acoes .icone { width: 36px; min-height: 36px; border-radius: 9px; color: var(--suave); }
+.historico .acoes .icone:hover:enabled { background: var(--perigo); color: var(--sobre-perigo); }
+.historico .acoes .icone:focus-visible { outline-offset: -2px; }
+.historico .confirmar, .historico .falha { padding: .625rem .75rem; border: 1px solid var(--borda-perigo); border-radius: var(--raio); background: var(--perigo); color: var(--sobre-perigo); }
+.confirmar p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.confirmar div { display: flex; align-items: center; gap: .375rem; margin-top: .5rem; font-size: .8125rem; }
+.confirmar span { flex: 1; font-weight: 600; }
+.confirmar button, .falha button { min-height: 36px; padding: 0 .625rem; border-color: var(--borda-perigo); border-radius: 9px; background: none; font-size: .8125rem; }
+.confirmar button:hover:enabled, .falha button:hover:enabled { background: color-mix(in srgb, var(--borda-perigo) 25%, transparent); }
+.confirmar button.perigo { background: var(--borda-perigo); color: light-dark(#ffffff, #2a130c); font-weight: 600; }
+.confirmar button.perigo:hover:enabled { background: color-mix(in srgb, var(--borda-perigo) 85%, var(--sobre-perigo)); }
+.confirmar button:focus-visible, .falha button:focus-visible { outline-color: var(--sobre-perigo); }
+.historico .falha { margin-bottom: .75rem; font-size: .8125rem; }
+.falha button { margin-top: .5rem; }
+/* No toque não há hover: um botão invisível poderia ser tocado sem querer, então só a conversa ativa mostra as ações. */
+@media (pointer: coarse) {
+  .historico li:not(.atual) .acoes { display: none; }
+  .historico .acoes .icone, .confirmar button, .falha button { min-height: 44px; }
+  .historico .acoes .icone { width: 44px; }
+  .busca input { font-size: 1rem; } /* abaixo de 16px o iPhone dá zoom ao focar */
+}
 
 /* Conversa */
 .conversa { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2rem 1.5rem; }
-.conversa > *, .entrada > * { max-width: 46rem; margin-inline: auto; }
+.conversa > *, .entrada > * { max-width: 51.25rem; margin-inline: auto; }
 .vazio { display: grid; gap: .5rem; padding-top: 18dvh; }
 .vazio h2 { font-size: 1.5rem; line-height: 1.25; text-wrap: balance; }
 .vazio p { max-width: 34rem; color: var(--suave); }
@@ -73,11 +119,27 @@ input { width: 100%; min-height: 44px; padding: .6rem .8rem; border: 1px solid v
 @keyframes pulso { 50% { opacity: .25; } }
 
 /* Campo de envio */
-.entrada { padding: 0 1.5rem calc(.75rem + env(safe-area-inset-bottom)); }
-.caixa { display: flex; align-items: flex-end; gap: .5rem; padding: .5rem; border: 1px solid var(--borda); border-radius: 14px; background: var(--painel); }
-.caixa:focus-within { border-color: var(--destaque); box-shadow: 0 0 0 1px var(--destaque); }
-.caixa textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 35dvh; padding: .6rem .5rem; border: 0; outline: 0; background: none; resize: none; field-sizing: content; }
-.entrada small { display: block; padding-top: .5rem; font-size: .8125rem; }
+.entrada { padding: 0 1.5rem calc(1rem + env(safe-area-inset-bottom)); }
+.caixa { --apoio: light-dark(#536361, #a3b5b3); container-type: inline-size; border: 1px solid light-dark(#b4c4c1, #4a5d5b); border-radius: 20px; background: light-dark(#ffffff, #222c2d); overflow: hidden; transition: border-color .12s; }
+.caixa:focus-within { border-color: var(--destaque); }
+/* Com texto curto, o botão fica ao lado. Quando a linha não cabe, ele desce e o texto usa a largura toda. */
+.escrita { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: flex-end; }
+/* A máscara suaviza a linha cortada na rolagem. Ela cabe no respiro, então não apaga o começo nem o fim do texto. */
+.escrita textarea { flex: 1 1 auto; min-width: 0; max-width: 100%; min-height: 68px; max-height: min(15rem, 35dvh); padding: 22px 18px; border: 0; outline: 0; background: none; resize: none; field-sizing: content; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--borda) transparent; mask-image: linear-gradient(transparent, #000 18px, #000 calc(100% - 18px), transparent); }
+.escrita ::placeholder { color: var(--apoio); }
+.escrita button { flex: none; display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 44px; margin: 0 12px 12px 0; padding: 0 18px; border-radius: 12px; font-size: .9375rem; font-weight: 600; }
+.escrita button:disabled { border-color: transparent; background: light-dark(#e3ebe9, #303e3e); color: light-dark(#536361, #a9bbb8); opacity: 1; }
+.caixa svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.avisos { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 20px; min-height: 44px; padding: 10px 18px; background: light-dark(#eef3f2, #1b2425); color: var(--apoio); font-size: .8125rem; }
+.avisos span { display: flex; align-items: center; gap: 8px; }
+.avisos .importante { color: light-dark(#17211f, #dbe6e4); font-weight: 600; }
+.avisos .dica { margin-left: auto; }
+@container (max-width: 700px) { .avisos .dica { display: none; } }
+@container (max-width: 480px) {
+  .escrita .rotulo { display: none; }
+  .escrita button { padding: 0; }
+}
+@media (pointer: coarse) { .avisos .dica { display: none; } }
 
 /* Login */
 .login { display: grid; gap: 1.5rem; max-width: 24rem; margin: 0 auto; padding: 20dvh 1.25rem 2rem; }
@@ -86,16 +148,17 @@ input { width: 100%; min-height: 44px; padding: .6rem .8rem; border: 1px solid v
 
 ::placeholder { color: var(--suave); opacity: 1; }
 
-@media (min-width: 801px) {
+@media (min-width: 768px) {
   .app .so-celular { display: none; }
 }
-@media (max-width: 800px) {
+@media (max-width: 767px) {
   .app { grid-template-columns: minmax(0, 1fr); }
   .topo.so-celular { display: flex; align-items: center; gap: .25rem; padding: calc(.25rem + env(safe-area-inset-top)) .5rem .25rem; border-bottom: 1px solid var(--borda); }
   .topo .titulo { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* Fechada, a gaveta fica invisível também para teclado e leitor de tela. */
   .lateral { position: fixed; z-index: 2; inset: 0 auto 0 0; width: min(20rem, 86vw); padding-top: calc(.5rem + env(safe-area-inset-top)); visibility: hidden; transform: translateX(-100%); transition: transform .2s ease-out, visibility .2s; }
-  .menu-aberto .lateral { visibility: visible; transform: none; }
+  /* Ao abrir, a visibilidade muda na hora: um elemento ainda invisível não recebe o foco. */
+  .menu-aberto .lateral { visibility: visible; transform: none; transition: transform .2s ease-out; }
   .menu-aberto .cortina { display: block; position: fixed; z-index: 1; inset: 0; background: rgb(0 0 0 / .45); }
   .conversa { padding: 1.25rem 1rem; }
   .vazio { padding-top: 12dvh; }
