@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { TrocaSalva } from "../lib/eventos.ts";
+import type { Custo, TrocaSalva } from "../lib/eventos.ts";
 import { separarResposta } from "../lib/resposta.ts";
 
 export type Troca = TrocaSalva & {
@@ -45,6 +45,23 @@ function MensagemCliente({ texto, pronta }: { texto: string; pronta: boolean }) 
   );
 }
 
+const numero = (n: number) => n.toLocaleString("pt-BR");
+
+function CustoDaResposta({ custo }: { custo: Custo }) {
+  const usd = custo.usd.toLocaleString("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 6 });
+  return (
+    <details className="custo">
+      <summary>
+        {custo.parcial ? "Custo: pelo menos" : "Custo:"} US$ {usd} · {numero(custo.chamadas)} {custo.chamadas === 1 ? "chamada" : "chamadas"}
+      </summary>
+      <p>
+        Tokens: {numero(custo.entrada)} de entrada, {numero(custo.cacheGravado)} gravados em cache, {numero(custo.cacheLido)} lidos
+        do cache e {numero(custo.saida)} de saída. Calculado pela tabela de preços, sem impostos.
+      </p>
+    </details>
+  );
+}
+
 export function Resposta({ troca }: { troca: Troca }) {
   const partes = separarResposta(troca.texto);
   return (
@@ -68,6 +85,7 @@ export function Resposta({ troca }: { troca: Troca }) {
       )}
       {troca.estado === "gerando" && <p className="status" role="status"><span className="pulso" aria-hidden="true" />Analisando…</p>}
       {troca.estado === "pronta" && troca.modelo && <p className="suave">Respondido por {troca.modelo}</p>}
+      {troca.estado !== "gerando" && troca.custo && <CustoDaResposta custo={troca.custo} />}
       {troca.aviso && <p className="suave">{troca.aviso}</p>}
       {troca.erro && <p className="erro" role="alert">{troca.erro}</p>}
     </article>

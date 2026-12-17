@@ -34,6 +34,7 @@ export async function POST(req: Request) {
           troca.texto = evento.texto;
         }
         if (evento.tipo === "texto") troca.texto += evento.texto;
+        if (evento.tipo === "custo") troca.custo = evento.custo;
         if (evento.tipo === "teste") {
           const { metodo, caminho, resultado } = evento;
           troca.testes.push({ metodo, caminho, resultado });

@@ -1,16 +1,18 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { Conversa } from "./conversas.ts";
+import { SEM_CUSTO, somarChamada } from "./custo.ts";
 import { salvarDescoberta } from "./descobertas.ts";
 import { consultarDocumentacao, INDICE } from "./documentacao.ts";
 import type { Evento } from "./eventos.ts";
 import { METODOS, testarApi, type Metodo } from "./testar-api.ts";
 
+type Mensagem = Anthropic.Beta.Messages.BetaMessage;
 type Bloco = Anthropic.Beta.Messages.BetaContentBlock;
 type ResultadoFerramenta = Anthropic.Beta.Messages.BetaToolResultBlockParam;
 
 // Ordem de tentativa em cada pergunta: se um modelo falhar, o próximo continua do mesmo ponto.
 // O fallback é feito aqui porque o do servidor não existe para o Haiku 5.5.
-export const MODELOS = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"];
+export const MODELOS = ["claude-haiku-5-5", "claude-sonnet-5-5"];
 const MAX_RODADAS_DE_FERRAMENTA = 16;
 
 const TESTAR_API: Anthropic.Beta.Messages.BetaTool = {
@@ -107,6 +109,7 @@ async function chamar(
   conversa: Conversa,
   podeUsarFerramenta: boolean,
   aoEscrever: (texto: string) => void,
+  aoCobrar: (mensagem: Mensagem) => void,
   sinal: AbortSignal,
 ): Promise<Bloco[]> {
   const stream = cliente.beta.messages.stream(
@@ -134,9 +137,12 @@ async function chamar(
     }
     aoEscrever(texto);
   });
+  // Guarda o que já chegou: uma chamada que falha no meio também é cobrada.
+  let recebida: Mensagem | undefined;
+  stream.on("streamEvent", (_, mensagem) => (recebida = mensagem));
   const { stop_reason, content } = await stream.finalMessage().catch((erro) => {
     throw chamadaEscrita ? new ErroVisivel("A IA se perdeu ao consultar uma ferramenta. Tente novamente.") : erro;
-  });
+  }).finally(() => recebida && aoCobrar(recebida));
   if (stop_reason === "refusal") {
     throw new ErroVisivel("A IA recusou esta pergunta. Descarte o texto parcial e tente reformular.");
   }
@@ -201,6 +207,7 @@ export async function responder(
     const cliente = new Anthropic();
     mensagens.push({ role: "user", content: pergunta });
     let atual = 0;
+    let custo = SEM_CUSTO;
     let textoAceito = ""; // das rodadas concluídas, sem o texto parcial de quem falhou
     enviar({ tipo: "modelo", modelo: modelos[atual], texto: textoAceito });
 
@@ -211,6 +218,9 @@ export async function responder(
         blocos = await chamar(cliente, modelos[atual], conversa, rodada < MAX_RODADAS_DE_FERRAMENTA, (texto) => {
           textoRodada += texto;
           enviar({ tipo: "texto", texto });
+        }, (mensagem) => {
+          custo = somarChamada(custo, modelos[atual], mensagem);
+          enviar({ tipo: "custo", custo });
         }, sinal);
       } catch (erro) {
         if (sinal.aborted || atual === modelos.length - 1 || !valeTentarOutro(erro)) throw erro;

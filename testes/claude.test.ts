@@ -51,16 +51,18 @@ async function rodar(respostas: (() => Response)[]) {
   const conversa = { sistema: "s", mensagens: [], registro: novoRegistro() } as unknown as Conversa;
   let texto = "";
   let modelo = "";
+  let chamadas = 0;
   const enviar = (e: Evento) => {
     if (e.tipo === "modelo") ({ modelo, texto } = e);
     if (e.tipo === "texto") texto += e.texto;
+    if (e.tipo === "custo") chamadas = e.custo.chamadas;
   };
   const erro = await responder(conversa, "?", enviar, new AbortController().signal).then(() => null, (e: Error) => e);
-  return { usados, texto, modelo, erro, consultas, mensagens: conversa.mensagens };
+  return { chamadas, usados, texto, modelo, erro, consultas, mensagens: conversa.mensagens };
 }
 
 const ok = (t: string) => () => sse("end_turn", [{ type: "text", text: t }]);
-const [haiku, sonnet, opus] = MODELOS;
+const [haiku, sonnet] = MODELOS;
 
 test("responde com o primeiro modelo quando dá certo", async () => {
   const r = await rodar([ok("certo")]);
@@ -68,13 +70,12 @@ test("responde com o primeiro modelo quando dá certo", async () => {
 });
 
 test("recusa e corte passam para o próximo, sem deixar texto parcial", async () => {
-  const r = await rodar([
-    () => sse("refusal", [{ type: "text", text: "parcial 1" }]),
-    () => sse("max_tokens", [{ type: "text", text: "parcial 2" }]),
-    ok("certo"),
-  ]);
-  assert.deepEqual([r.usados, r.texto, r.modelo, r.erro], [[haiku, sonnet, opus], "certo", opus, null]);
-  assert.equal(r.mensagens.length, 2);
+  for (const motivo of ["refusal", "max_tokens"]) {
+    const r = await rodar([() => sse(motivo, [{ type: "text", text: "parcial" }]), ok("certo")]);
+    assert.deepEqual([r.usados, r.texto, r.modelo, r.erro], [[haiku, sonnet], "certo", sonnet, null]);
+    assert.equal(r.mensagens.length, 2);
+    assert.equal(r.chamadas, 2, "a chamada que falhou também entra no custo");
+  }
 });
 
 test("falha depois de uma ferramenta continua do mesmo ponto, sem repeti-la", async () => {
@@ -97,12 +98,14 @@ test("chamada de ferramenta escrita como texto passa para o próximo", async () 
 test("chave inválida não tenta outro modelo", async () => {
   const r = await rodar([() => Response.json({ type: "error", error: { type: "authentication_error", message: "x" } }, { status: 401 })]);
   assert.deepEqual(r.usados, [haiku]);
+  assert.equal(r.chamadas, 0);
   assert.ok(r.erro);
 });
 
 test("se todos falharem, a conversa volta ao estado anterior", async () => {
   const cortar = () => sse("max_tokens", [{ type: "text", text: "x" }]);
-  const r = await rodar([cortar, cortar, cortar]);
+  const r = await rodar([cortar, cortar]);
+  assert.deepEqual(r.usados, [haiku, sonnet]);
   assert.match(r.erro!.message, /longa demais/);
   assert.equal(r.mensagens.length, 0);
 });

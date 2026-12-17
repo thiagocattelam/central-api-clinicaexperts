@@ -26,8 +26,10 @@ a mensagem pronta para o WhatsApp, com notas internas separadas.
 - O texto do cliente vem entre <mensagem_cliente></mensagem_cliente>, em um quadro
   com botão Copiar.
 - testar_api só acessa https://api.clinicaexperts.com.br/api/v1, com bloqueio no código.
-- Modelos: Haiku 5.5, com fallback para Sonnet 5.5 e Opus 5.5 feito em lib/claude.ts (recusa, resposta
-  cortada ou vazia, limite de uso e indisponibilidade). Não detecta resposta errada.
+- Modelos: Haiku 5.5, com fallback só para Sonnet 5.5, feito em lib/claude.ts (recusa, resposta cortada ou vazia,
+  limite de uso e indisponibilidade). Sem Opus, pelo custo. Não detecta resposta errada.
+- Custo: lib/custo.ts soma os tokens de todas as chamadas da pergunta e aplica a tabela de preços, que fica no código.
+  Ao trocar de modelo ou se o preço mudar, atualize PRECOS.
 - consultar_documentacao lê na hora só https://clinicaexperts.readme.io/reference/ (índice em
   llms.txt), com bloqueio no código. Endpoints não são copiados para conhecimento/.
 - dados/descobertas.md: memória da IA, fora do Git, lida a cada conversa nova e editável à mão.

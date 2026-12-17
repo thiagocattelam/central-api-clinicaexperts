@@ -42,7 +42,7 @@ A documentação e a API só são acessadas nos endereços permitidos. O bloquei
 ### Modelos
 
 O padrão é o Haiku 5.5. Se ele recusar, cortar a resposta, não devolver texto ou ficar indisponível, o
-Sonnet 5.5 continua do mesmo ponto e, depois dele, o Opus 5.5. A tela mostra qual modelo respondeu.
+Sonnet 5.5 continua do mesmo ponto. Se ele também falhar, aparece um erro. A tela mostra qual modelo respondeu.
 
 Isso não detecta uma resposta errada: **revise a mensagem antes de enviar ao cliente.**
 

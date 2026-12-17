@@ -109,6 +109,9 @@ export function Chat() {
       case "teste":
         atualizar((t) => ({ ...t, testes: [...t.testes, evento] }));
         break;
+      case "custo":
+        atualizar((t) => ({ ...t, custo: evento.custo }));
+        break;
       case "fim":
         atualizar((t) => ({
           ...t, estado: "pronta", aviso: evento.salva ? undefined : "Esta resposta não foi salva no histórico.",
@@ -118,6 +121,12 @@ export function Chat() {
         atualizar((t) => ({ ...t, estado: "erro", erro: evento.mensagem }));
         break;
     }
+  }
+
+  /** Sem o fim da resposta, a chamada em andamento pode ter sido cobrada sem aparecer aqui. */
+  function interromper(mensagem: string) {
+    atualizar((t) => ({ ...t, custo: t.custo && { ...t.custo, parcial: true } }));
+    tratar({ tipo: "erro", mensagem });
   }
 
   async function perguntar() {
@@ -160,9 +169,9 @@ export function Chat() {
           tratar(evento);
         }
       }
-      if (!terminou) tratar({ tipo: "erro", mensagem: "A conexão caiu antes do fim. Tente novamente." });
+      if (!terminou) interromper("A conexão caiu antes do fim. Tente novamente.");
     } catch {
-      tratar({ tipo: "erro", mensagem: abortar.signal.aborted ? "Interrompida." : "Falha de conexão. Tente novamente." });
+      interromper(abortar.signal.aborted ? "Interrompida." : "Falha de conexão. Tente novamente.");
     }
   }
 
