@@ -23,6 +23,7 @@ npm run dev                  # http://localhost:3000
 | `CLINICA_EXPERTS_API_KEY` | Chave da API do Clínica Experts. **Use só a de uma clínica de testes:** a IA cria e exclui registros com ela. |
 | `SENHA_ACESSO` | Senha do chat, a mesma para toda a equipe. Sem ela, o app fica livre em desenvolvimento e bloqueado em produção. |
 | `PASTA_CONVERSAS` | Opcional. Pasta do histórico. O padrão é `dados/conversas/`. |
+| `ARQUIVO_DESCOBERTAS` | Opcional. Arquivo das descobertas. O padrão é `dados/descobertas.md`. |
 
 ## Como funciona
 
@@ -30,11 +31,13 @@ npm run dev                  # http://localhost:3000
 2. A IA usa as ferramentas de que precisar:
    - `consultar_documentacao`: lê o índice e as páginas da
      [documentação oficial](https://clinicaexperts.readme.io/reference/introduction).
-   - `testar_api`: faz `GET`, `POST` e `DELETE` na clínica de testes. `PUT` e `PATCH` são bloqueados.
+   - `testar_api`: faz requisições na clínica de testes. `PUT` e `PATCH` só funcionam em registros criados pela
+     própria IA na mesma conversa.
+   - `salvar_descoberta`: guarda o que um teste confirmou, para as próximas conversas.
 3. A resposta aparece aos poucos. A mensagem do cliente vem em um quadro com botão Copiar.
 4. A conversa é gravada no histórico, visível para toda a equipe.
 
-As duas ferramentas só acessam os endereços permitidos. O bloqueio é feito no código, não nas instruções da IA.
+A documentação e a API só são acessadas nos endereços permitidos. O bloqueio é feito no código, não nas instruções da IA.
 
 ### Modelos
 
@@ -56,6 +59,12 @@ Para mudar os modelos ou a ordem, edite `MODELOS` em `lib/claude.ts`.
 Esses arquivos são lidos a cada conversa nova, sem reiniciar o servidor. Não copie endpoints para eles:
 a IA já os consulta na documentação. Nunca inclua chaves nem dados de pacientes.
 
+### Descobertas
+
+A IA testa na API o que a documentação não responde e salva o que confirmou em `dados/descobertas.md`, com data,
+requisição e status. O código só aceita se o teste aconteceu na mesma conversa, mas não sabe se a conclusão está
+certa: **revise o arquivo de vez em quando** e corrija ou apague o que estiver errado. `conhecimento/` sempre prevalece.
+
 ## Estrutura
 
 ```
@@ -65,12 +74,13 @@ lib/           regras do servidor
   claude.ts          modelos, fallback e ferramentas da IA
   documentacao.ts    consulta à documentação
   testar-api.ts      testes na API
+  descobertas.ts     memória do que a IA testou
   mascarar.ts        oculta dados pessoais nas respostas da API
   conversas.ts       histórico em disco
   sessao.ts          senha e sessão
 conhecimento/  instruções e regras lidas pela IA
 testes/        testes automáticos
-dados/         histórico (fora do Git)
+dados/         histórico e descobertas (fora do Git)
 ```
 
 ## Verificar

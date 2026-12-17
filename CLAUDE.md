@@ -12,10 +12,12 @@ a mensagem pronta para o WhatsApp, com notas internas separadas.
   "Confirmado" em regras-de-negocio.md. O que estiver em "Pendente" não é afirmado.
   Endpoints e webhooks do CRM também valem pela documentação.
 - Se a documentação não menciona algo, isso não prova que não existe.
-- Em caso de divergência: teste na API > base técnica > documentação.
-- A IA faz GET, POST e DELETE na API, só com a chave da clínica de testes. PUT e PATCH
-  são bloqueados no código. Em POST, só dados fictícios; em DELETE, só o que ela criou,
-  salvo pedido do suporte.
+- Em caso de divergência: teste na API > base técnica > descobertas > documentação.
+- A IA testa na API só com a chave da clínica de testes. PUT e PATCH só em registro criado por
+  ela na mesma conversa, com trava no código. Só dados fictícios; em DELETE, só o que ela
+  criou, salvo pedido do suporte.
+- A IA deve testar antes de deixar pendência para o time técnico e guardar o que confirmou em
+  dados/descobertas.md. O código só aceita descoberta de teste feito na mesma conversa.
 - Não expor chaves nem dados de pacientes.
 
 ## Técnico
@@ -28,6 +30,7 @@ a mensagem pronta para o WhatsApp, com notas internas separadas.
   cortada ou vazia, limite de uso e indisponibilidade). Não detecta resposta errada.
 - consultar_documentacao lê na hora só https://clinicaexperts.readme.io/reference/ (índice em
   llms.txt), com bloqueio no código. Endpoints não são copiados para conhecimento/.
+- dados/descobertas.md: memória da IA, fora do Git, lida a cada conversa nova e editável à mão.
 - conhecimento/: system-prompt.md, base-tecnica.md e regras-de-negocio.md, lidos a
   cada conversa nova.
 - Histórico em dados/conversas/ (um JSON por conversa, fora do Git), gravado a cada
