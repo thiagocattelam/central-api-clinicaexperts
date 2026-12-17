@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { ConversaSalva, Evento, ResumoConversa } from "../lib/eventos.ts";
+import type { Tema } from "../lib/tema.ts";
 import { Historico } from "./Historico.tsx";
 import { Resposta, type Troca } from "./Resposta.tsx";
+import { SeletorTema } from "./SeletorTema.tsx";
 
 async function pedir<T>(url: string, opcoes?: RequestInit): Promise<T> {
   const r = await fetch(url, opcoes).catch(() => {
@@ -18,7 +20,7 @@ async function pedir<T>(url: string, opcoes?: RequestInit): Promise<T> {
 const marcarEndereco = (id?: string) =>
   window.history.replaceState(null, "", id ? `#${id}` : window.location.pathname);
 
-export function Chat() {
+export function Chat({ tema }: { tema: Tema }) {
   const [trocas, setTrocas] = useState<Troca[]>([]);
   const [pergunta, setPergunta] = useState("");
   const [conversas, setConversas] = useState<ResumoConversa[] | null>(null);
@@ -241,6 +243,7 @@ export function Chat() {
         </button>
         <Historico conversas={conversas} erroLista={erroLista} erro={erroHistorico} atual={conversaId}
           bloqueado={bloqueado} aoAbrir={abrir} aoExcluir={excluir} aoRecarregar={recarregarLista} />
+        <SeletorTema inicial={tema} />
       </aside>
       <div className="cortina" onClick={fecharMenu} />
 

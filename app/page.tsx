@@ -2,9 +2,11 @@ import { cookies } from "next/headers";
 import { Chat } from "../components/Chat.tsx";
 import { Login } from "../components/Login.tsx";
 import { acessoPermitido, COOKIE_SESSAO, modoAcesso } from "../lib/sessao.ts";
+import { COOKIE_TEMA, lerTema } from "../lib/tema.ts";
 
 export default async function Pagina() {
-  const cookie = (await cookies()).get(COOKIE_SESSAO)?.value;
+  const recebidos = await cookies();
+  const cookie = recebidos.get(COOKIE_SESSAO)?.value;
   if (modoAcesso() === "bloqueado") {
     return (
       <main className="login">
@@ -13,5 +15,5 @@ export default async function Pagina() {
       </main>
     );
   }
-  return acessoPermitido(cookie) ? <Chat /> : <Login />;
+  return acessoPermitido(cookie) ? <Chat tema={lerTema(recebidos.get(COOKIE_TEMA)?.value)} /> : <Login />;
 }

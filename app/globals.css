@@ -13,6 +13,9 @@
   --erro: light-dark(#a8261c, #ff9d92);
   --raio: 10px;
 }
+/* Escolha do SeletorTema. Em "sistema", vale o color-scheme acima. */
+:root[data-tema="claro"] { color-scheme: light; }
+:root[data-tema="escuro"] { color-scheme: dark; }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--fundo); color: var(--texto); font-size: 16px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
@@ -62,7 +65,7 @@ input { width: 100%; min-height: 44px; padding: .6rem .8rem; border: 1px solid v
 .busca svg { position: absolute; top: 13px; left: .75rem; pointer-events: none; }
 .busca input { height: 44px; padding: 0 .75rem 0 2.5rem; color: var(--texto); }
 /* O respiro lateral evita que a rolagem corte o contorno de foco. */
-.historico { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-inline: -.25rem; padding: 0 .25rem calc(1rem + env(safe-area-inset-bottom)); scrollbar-width: thin; scrollbar-color: var(--borda) transparent; }
+.historico { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-inline: -.25rem; padding: 0 .25rem 1rem; scrollbar-width: thin; scrollbar-color: var(--borda) transparent; }
 .historico > p { padding: .5rem .75rem; overflow-wrap: anywhere; }
 .historico section + section { margin-top: 1rem; }
 .historico h2 { padding: .375rem .75rem; font-size: .8125rem; font-weight: 600; color: var(--suave); }
@@ -92,11 +95,22 @@ input { width: 100%; min-height: 44px; padding: .6rem .8rem; border: 1px solid v
 .confirmar button:focus-visible, .falha button:focus-visible { outline-color: var(--sobre-perigo); }
 .historico .falha { margin-bottom: .75rem; font-size: .8125rem; }
 .falha button { margin-top: .5rem; }
+.tema { flex: none; min-width: 0; margin: 0 -.75rem; padding: .75rem .75rem calc(.75rem + env(safe-area-inset-bottom)); border: 0; border-top: 1px solid var(--borda); }
+.tema legend { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+.tema div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 3px; border-radius: var(--raio); background: var(--realce); }
+.tema label { position: relative; }
+/* O rádio cobre a opção, invisível: o toque, o teclado e o leitor de tela usam o controle nativo. */
+.tema input { position: absolute; inset: 0; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
+.tema span { display: grid; place-items: center; min-height: 34px; border-radius: 9px; color: var(--suave); font-size: .8125rem; }
+.tema input:hover + span { color: var(--texto); }
+.tema input:checked + span { background: var(--painel); color: var(--texto); font-weight: 600; box-shadow: 0 0 0 1px var(--borda); }
+.tema input:focus-visible + span { outline: 2px solid var(--destaque); outline-offset: 1px; }
 /* No toque não há hover: um botão invisível poderia ser tocado sem querer, então só a conversa ativa mostra as ações. */
 @media (pointer: coarse) {
   .historico li:not(.atual) .acoes { display: none; }
   .historico .acoes .icone, .confirmar button, .falha button { min-height: 44px; }
   .historico .acoes .icone { width: 44px; }
+  .tema span { min-height: 44px; }
   .busca input { font-size: 1rem; } /* abaixo de 16px o iPhone dá zoom ao focar */
 }
 
