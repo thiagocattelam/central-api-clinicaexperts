@@ -20,7 +20,7 @@ npm run dev                  # http://localhost:3000
 | Variável | Para que serve |
 |---|---|
 | `ANTHROPIC_API_KEY` | Chave da API do Claude. |
-| `CLINICA_EXPERTS_API_KEY` | Chave da API do Clínica Experts. **Use só a de uma clínica de testes:** a IA cria e exclui registros com ela. |
+| `CLINICA_EXPERTS_API_KEY` | Chave da API do Clínica Experts. **Use só a de uma clínica de testes:** a IA cria, altera e exclui registros com ela. |
 | `SENHA_ACESSO` | Senha do chat, a mesma para toda a equipe. Sem ela, o app fica livre em desenvolvimento e bloqueado em produção. |
 | `PASTA_CONVERSAS` | Opcional. Pasta do histórico. O padrão é `dados/conversas/`. |
 | `ARQUIVO_DESCOBERTAS` | Opcional. Arquivo das descobertas. O padrão é `dados/descobertas.md`. |
@@ -32,21 +32,34 @@ npm run dev                  # http://localhost:3000
    - `consultar_documentacao`: lê o índice e as páginas da
      [documentação oficial](https://clinicaexperts.readme.io/reference/introduction).
    - `testar_api`: faz requisições na clínica de testes. `PUT` e `PATCH` só funcionam em registros criados pela
-     própria IA na mesma conversa.
+     própria IA na mesma conversa. `DELETE` não tem essa trava no código, só a orientação nas instruções da IA.
    - `salvar_descoberta`: guarda o que um teste confirmou, para as próximas conversas.
 3. A resposta aparece aos poucos. A mensagem do cliente vem em um quadro com botão Copiar.
-4. A conversa é gravada no histórico, visível para toda a equipe.
+4. Abaixo da resposta aparecem o modelo que respondeu e o custo da pergunta.
+5. A conversa é gravada no histórico, visível para toda a equipe e com busca pelo título. Respostas interrompidas ou
+   com erro não são gravadas.
 
 A documentação e a API só são acessadas nos endereços permitidos. O bloqueio é feito no código, não nas instruções da IA.
 
 ### Modelos
 
-O padrão é o Haiku 5.5. Se ele recusar, cortar a resposta, não devolver texto ou ficar indisponível, o
-Sonnet 5.5 continua do mesmo ponto. Se ele também falhar, aparece um erro. A tela mostra qual modelo respondeu.
+O padrão é o Haiku 5.5. Se ele recusar, cortar a resposta, não devolver texto, atingir o limite de uso ou ficar
+indisponível, o Sonnet 5.5 continua do mesmo ponto. Se ele também falhar, aparece um erro.
 
 Isso não detecta uma resposta errada: **revise a mensagem antes de enviar ao cliente.**
 
-Para mudar os modelos ou a ordem, edite `MODELOS` em `lib/claude.ts`.
+Para mudar os modelos ou a ordem, edite `MODELOS` em `lib/claude.ts` e confira se o modelo tem preço em `PRECOS`,
+em `lib/custo.ts`.
+
+### Custo
+
+Cada resposta mostra o custo em dólares, o número de chamadas ao Claude e, ao abrir, os tokens usados. O valor soma
+todas as chamadas da pergunta, inclusive as do modelo que falhou, e não inclui impostos.
+
+- **"Pelo menos":** aparece quando uma chamada foi interrompida ou o modelo não tem preço cadastrado. O valor real pode ser maior.
+- **Preços:** ficam em `PRECOS`, no código, e não se atualizam sozinhos. Confira a
+  [tabela oficial](https://platform.claude.com/docs/en/about-claude/pricing) de tempos em tempos.
+- **Total:** não há soma por conversa nem por mês. Para o gasto real, veja o Console da Anthropic.
 
 ## Atualizar o conhecimento da IA
 
@@ -72,6 +85,7 @@ app/           página e rotas (chat, conversas e login)
 componentes/   tela do chat, histórico, resposta e login
 lib/           regras do servidor
   claude.ts          modelos, fallback e ferramentas da IA
+  custo.ts           preços e custo de cada pergunta
   documentacao.ts    consulta à documentação
   testar-api.ts      testes na API
   descobertas.ts     memória do que a IA testou
