@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
-import { montarUrl, testarApi, type Requisicao } from "../lib/testar-api.ts";
+import { montarUrl, novoRegistro, testarApi, type Requisicao } from "../lib/testar-api.ts";
 
 const fetchOriginal = globalThis.fetch;
 beforeEach(() => { process.env.CLINICA_EXPERTS_API_KEY = "chave-secreta"; });
@@ -57,11 +57,28 @@ test("envia POST com corpo e DELETE sem corpo", async () => {
   assert.equal(new Headers(chamadas[0].headers).get("content-type"), "application/json");
 });
 
+test("PUT e PATCH só no registro criado na conversa", async () => {
+  const chamadas: string[] = [];
+  globalThis.fetch = async (url, o) => {
+    chamadas.push(`${o!.method} ${new URL(String(url)).pathname.slice(7)}`);
+    return Response.json({ data: { uuid: "abc-1", id: 7, paciente: { uuid: "outro" } } });
+  };
+  const registro = novoRegistro();
+  const pedir = (metodo: string, caminho: string) => testarApi({ metodo, caminho, corpo: "{}" } as Requisicao, undefined, registro);
+  assert.match((await pedir("PATCH", "/itens/abc-1/cancel")).conteudo, /^Bloqueado/);
+  await pedir("POST", "/itens");
+  assert.equal((await pedir("PATCH", "/itens/abc-1/cancel")).status, 200);
+  assert.equal((await pedir("PUT", "/itens/7")).status, 200);
+  for (const c of ["/itens/outro", "/itens/abc-12", "/outros/abc-1", "/itens", "/itens/8?x=/itens/7"]) {
+    assert.match((await pedir("PUT", c)).conteudo, /^Bloqueado/, c);
+  }
+  assert.deepEqual(chamadas, ["POST /itens", "PATCH /itens/abc-1/cancel", "PUT /itens/7"]);
+});
+
 test("bloqueia outros métodos e corpo inválido, sem chamar a rede", async () => {
   globalThis.fetch = () => assert.fail("não deveria chamar a rede");
   const ruins = [
-    { metodo: "PUT", caminho: "/itens/7", corpo: "{}" },
-    { metodo: "PATCH", caminho: "/itens/7" },
+    { metodo: "OPTIONS", caminho: "/itens" },
     { metodo: "delete", caminho: "/itens/7" },
     { metodo: "POST", caminho: "/itens", corpo: "{a:1" },
     { metodo: "DELETE", caminho: "/itens/7", corpo: "{}" },

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import { MODELOS, responder } from "../lib/claude.ts";
 import type { Conversa } from "../lib/conversas.ts";
 import type { Evento } from "../lib/eventos.ts";
+import { novoRegistro } from "../lib/testar-api.ts";
 
 const fetchOriginal = globalThis.fetch;
 const chaveOriginal = process.env.ANTHROPIC_API_KEY;
@@ -47,7 +48,7 @@ async function rodar(respostas: (() => Response)[]) {
     usados.push(JSON.parse(String(o?.body)).model);
     return respostas.shift()!();
   };
-  const conversa = { sistema: "s", mensagens: [] } as unknown as Conversa;
+  const conversa = { sistema: "s", mensagens: [], registro: novoRegistro() } as unknown as Conversa;
   let texto = "";
   let modelo = "";
   const enviar = (e: Evento) => {
