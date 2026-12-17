@@ -11,7 +11,12 @@ Itens confirmados em 16/12/2026 por Thiago:
 - Custos: atualmente, a API e os webhooks não têm custo.
 - Liberação: a funcionalidade vem desativada por padrão. Quem ativa é a equipe de suporte.
 - Chave da API: gerada em Configurações > Integrações > + Nova chave de integração.
+- Permissões da chave: definidas na criação da chave. Há três tipos: total, leitura ou restrita. Na restrita, as
+  permissões são personalizadas por endpoint.
+- Uma chave por base: cada base do sistema precisa da sua própria chave de API. Quem tem duas empresas, cada uma
+  com a sua base, gera uma chave em cada base.
 - Webhooks: configurados na mesma tela (Configurações > Integrações), em + Novo webhook.
+- Reenvio de webhook: atualmente, não existe política de reenvio.
 - CliniChat: não está disponível pela API.
 - Anna IA: não está disponível pela API.
 - CRM: está disponível pela API. Os endpoints e o webhook estão na documentação oficial.

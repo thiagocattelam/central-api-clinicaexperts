@@ -14,14 +14,18 @@ Por teste na clínica de testes, em 15/12/2026 (só GET em /rooms e /healthcare-
 - Paginação em `GET /rooms`: `page` escolhe a página e `per_page` o tamanho. `current_page` é ignorado, embora o texto da documentação o cite.
 - Datas `created_at` e `updated_at`: em /rooms vêm em UTC (`2026-01-31T12:00:00.000000Z`); em /healthcare-companies, com fuso (`2026-01-31T09:00:00-03:00`).
 
+Definido por Thiago em 16/12/2026, conforme https://clinicaexperts.readme.io/reference/request-limits:
+
+- Limite de requisições: até 120 por minuto (2 por segundo). Acima disso, a API responde 429 (Too Many Requests).
+  A página status-of-returns cita 100 por minuto: desconsidere esse número.
+
 ## Pendente
 
 Endpoints, parâmetros, campos e eventos de webhook não são listados aqui: a IA consulta a documentação oficial.
 Os pontos abaixo não foram confirmados. Não responda ao cliente sobre eles como se fossem fatos, salvo se um teste
 ou uma página da documentação confirmar.
 
-- Autenticação: validade e permissões da chave.
-- Limite de requisições: a documentação se contradiz (120 por minuto em request-limits, 100 em status-of-returns).
+- Autenticação: validade da chave.
 - Paginação, filtros e ordenação nos endpoints ainda não testados.
 - Formato de datas e fuso horário nos demais endpoints e no envio.
-- Webhooks: assinatura, novas tentativas e tempo limite.
+- Webhooks: assinatura e tempo limite.
