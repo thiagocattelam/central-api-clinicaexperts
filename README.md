@@ -24,7 +24,8 @@ npm run dev                  # http://localhost:3000
 | `ANTHROPIC_API_KEY` | Chave da API do Claude. |
 | `CLINICA_EXPERTS_API_KEY` | Chave da API do Clínica Experts. **Use só a de uma clínica de testes:** a IA cria, altera e exclui registros com ela. |
 | `SENHA_ACESSO` | Senha do chat, a mesma para toda a equipe. Sem ela, o app fica livre em desenvolvimento e bloqueado em produção. |
-| `DATABASE_URL` | Postgres com o histórico e as descobertas. |
+| `DATABASE_URL` | Postgres com o histórico e as descobertas. O `.env.example` já traz o endereço do banco local. |
+| `DATABASE_URL_UNPOOLED` | Só no `.env.production`, para aplicar as migrations no Neon. Veja [Produção](#produção). |
 | `DATABASE_URL_TESTE` | Opcional. Servidor Postgres em que os testes criam um banco temporário. O padrão é o de `infra/compose.yaml`. |
 
 ## Como funciona
@@ -40,6 +41,8 @@ npm run dev                  # http://localhost:3000
 4. Abaixo da resposta aparecem o modelo que respondeu e o custo da pergunta.
 5. A conversa é gravada no histórico, visível para toda a equipe e com busca pelo título. Respostas interrompidas ou
    com erro não são gravadas.
+
+O tema pode ser claro, escuro ou o do sistema, que é o padrão. A escolha fica na barra lateral e vale só para aquele navegador.
 
 A documentação e a API só são acessadas nos endereços permitidos. O bloqueio é feito no código, não nas instruções da IA.
 
@@ -78,7 +81,7 @@ a IA já os consulta na documentação. Nunca inclua chaves nem dados de pacient
 
 A IA testa na API o que a documentação não responde e salva o que confirmou na tabela `descobertas`, com data,
 requisição e status. O código só aceita se o teste aconteceu na mesma conversa, mas não sabe se a conclusão está
-certa: **revise a lista de vez em quando** (`npx prisma studio`) e corrija ou apague o que estiver errado. `conhecimento/` sempre prevalece.
+certa: **revise a lista de vez em quando** (`npx prisma studio`, que abre o banco do `.env.local`) e corrija ou apague o que estiver errado. `conhecimento/` sempre prevalece.
 
 ## Estrutura
 
@@ -94,14 +97,21 @@ lib/           regras do servidor
   mascarar.ts        oculta dados pessoais nas respostas da API
   conversas.ts       histórico e trava de conversa ocupada
   db.ts              conexão com o Postgres
+  conhecimento.ts    junta as instruções, as regras e as descobertas
+  resposta.ts        separa a mensagem do cliente das notas internas
+  eventos.ts         tipos trocados entre o servidor e a tela
+  tema.ts            tema claro, escuro ou do sistema
   sessao.ts          senha e sessão
+  acesso.ts          recusa de quem não entrou
 conhecimento/  instruções e regras lidas pela IA
 tests/         testes automáticos
 infra/
   compose.yaml       Postgres local em Docker
   migrations/        migrations em SQL, só de UP
   schema.prisma      gerado a partir do banco
+  generated/         cliente do Prisma, gerado no npm install (fora do Git)
   import-data.ts     carga inicial dos arquivos antigos de dados/
+prisma.config.ts   configuração do Prisma
 dados/         arquivos antigos, que o app não usa mais (fora do Git)
 ```
 
@@ -129,6 +139,25 @@ O schema só muda por migration, e elas são só de UP. As regras estão em [`AG
 
 ## Produção
 
+O plano é usar a Vercel com o banco no Neon. **A publicação ainda está pendente.**
+
+1. Crie o `.env.production`, que fica fora do Git, com a `DATABASE_URL_UNPOOLED`: a conexão direta do Neon, sem `-pooler`.
+2. Rode `npm run db:migrate:production` antes de publicar uma versão que dependa de migrations novas.
+3. Cadastre na Vercel, no ambiente Production, `ANTHROPIC_API_KEY`, `CLINICA_EXPERTS_API_KEY`, `SENHA_ACESSO` e
+   `DATABASE_URL` (a conexão do Neon com `-pooler`).
+
+Antes de publicar, confira:
+
+- **Duração:** uma resposta pode ter dezenas de testes. Veja se ela cabe no limite de duração das funções da Vercel.
+- **Chave do Clínica Experts:** também em produção, precisa ser de uma clínica de testes.
+- **Senha:** use uma longa. Ela também assina as sessões, que duram 12 horas; trocá-la desconecta todo mundo.
+- **Várias instâncias:** podem rodar juntas, porque as conversas e a trava de conversa ocupada ficam no Postgres. Só o limite de
+  tentativas de login (20 erros em 10 minutos) fica na memória e conta separado em cada instância.
+
+Ainda não há no projeto backup do histórico nem cabeçalhos de segurança.
+
+### Em servidor próprio
+
 ```bash
 npm run build
 npm start -- -H 127.0.0.1
@@ -137,17 +166,13 @@ npm start -- -H 127.0.0.1
 - **HTTPS:** deixe o app atrás de um proxy com HTTPS. Sem `-H 127.0.0.1`, ele aceita conexões de toda a rede.
 - **Proxy:** limite nele o tamanho das requisições e as tentativas de login por IP, e envie `X-Forwarded-Proto`,
   que torna o cookie de sessão exclusivo de HTTPS.
-- **Várias instâncias:** podem rodar juntas. Todo o estado fica no Postgres.
-- **Migrations:** rode `npm run db:migrate` antes de subir uma versão que dependa delas.
-- **Mudanças no código:** gere o build de novo e reinicie.
-
-Ainda não há no projeto Docker, reinício automático, backup do histórico nem cabeçalhos de segurança.
+- **Mudanças no código:** gere o build de novo e reinicie. O projeto não traz imagem Docker do app nem reinício automático.
 
 ## Privacidade
 
 - O histórico fica no Postgres, sem criptografia própria e sem prazo para apagar. Ele fica até alguém excluir pela tela.
 - O texto colado vai para o Claude e para o histórico como foi escrito. Só as respostas da API têm dados pessoais
   ocultados, e essa proteção pode falhar. Não cole chaves nem dados de pacientes.
-- `.env.local` e `dados/` ficam fora do Git.
+- `.env.local`, `.env.production` e `dados/` ficam fora do Git.
 
 As decisões e pendências do projeto estão em [`CLAUDE.md`](CLAUDE.md).
