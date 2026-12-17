@@ -6,6 +6,7 @@ import path from "node:path";
 import type Anthropic from "@anthropic-ai/sdk";
 import { carregarConhecimento } from "./conhecimento.ts";
 import type { ResumoConversa, TrocaSalva } from "./eventos.ts";
+import { novoRegistro, type Registro } from "./testar-api.ts";
 
 export type Conversa = {
   id: string;
@@ -13,10 +14,11 @@ export type Conversa = {
   sistema: string;
   mensagens: Anthropic.Beta.Messages.BetaMessageParam[];
   trocas: TrocaSalva[];
+  registro: Registro;
   ocupada: boolean;
   usadaEm: number;
 };
-type Arquivo = Pick<Conversa, "id" | "titulo" | "mensagens" | "trocas" | "usadaEm">;
+type Arquivo = Pick<Conversa, "id" | "titulo" | "mensagens" | "trocas" | "usadaEm"> & { registro?: Registro };
 
 const MAX_EM_MEMORIA = 200;
 const MAX_TITULO = 70;
@@ -42,7 +44,7 @@ function guardar(conversa: Conversa): Conversa {
 export async function criarConversa(): Promise<Conversa> {
   const sistema = await carregarConhecimento();
   return guardar({
-    id: randomUUID(), titulo: "", sistema, mensagens: [], trocas: [], ocupada: false, usadaEm: Date.now(),
+    id: randomUUID(), titulo: "", sistema, mensagens: [], trocas: [], registro: novoRegistro(), ocupada: false, usadaEm: Date.now(),
   });
 }
 
@@ -67,7 +69,7 @@ export async function buscarConversa(id: string): Promise<Conversa | undefined> 
   if (!salva) return undefined;
   const sistema = await carregarConhecimento();
   // Outra requisição pode ter carregado a mesma conversa enquanto esta lia o disco.
-  return conversas.get(id) ?? guardar({ ...salva, sistema, ocupada: false });
+  return conversas.get(id) ?? guardar({ ...salva, registro: salva.registro ?? novoRegistro(), sistema, ocupada: false });
 }
 
 export function tituloDe(pergunta: string): string {
@@ -80,8 +82,8 @@ export async function salvarTroca(conversa: Conversa, troca: TrocaSalva): Promis
   conversa.trocas.push(troca);
   conversa.titulo ||= tituloDe(troca.pergunta);
   conversa.usadaEm = Date.now();
-  const { id, titulo, mensagens, trocas, usadaEm } = conversa;
-  const dados: Arquivo = { id, titulo, mensagens, trocas, usadaEm };
+  const { id, titulo, mensagens, trocas, registro, usadaEm } = conversa;
+  const dados: Arquivo = { id, titulo, mensagens, trocas, registro, usadaEm };
   await mkdir(pasta(), { recursive: true, mode: 0o700 });
   // Grava ao lado e renomeia, para uma queda no meio não corromper o histórico.
   const temporario = arquivoDe(id) + ".tmp";

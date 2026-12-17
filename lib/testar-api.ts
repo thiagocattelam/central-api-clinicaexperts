@@ -1,16 +1,20 @@
-// Ferramenta testar_api: só GET, POST e DELETE, só dentro de BASE_API. O bloqueio é feito aqui,
-// não no prompt.
+// Ferramenta testar_api: só dentro de BASE_API, e PUT e PATCH só no que a própria conversa criou.
+// O bloqueio é feito aqui, não no prompt.
 import { mascarar, mascararTexto } from "./mascarar.ts";
 
 export const BASE_API = "https://api.clinicaexperts.com.br/api/v1";
 
-export const METODOS = ["GET", "POST", "DELETE"] as const;
+export const METODOS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 export type Metodo = (typeof METODOS)[number];
 export type Requisicao = { metodo: Metodo; caminho: string; corpo?: string | null };
 
 const TEMPO_LIMITE_MS = 15_000;
 const MAX_BYTES = 2_000_000;
 const MAX_CARACTERES = 20_000;
+
+/** O que a conversa já testou e criou. `criados` guarda caminhos como "/rooms/7". */
+export type Registro = { testes: { metodo: string; caminho: string; status: number }[]; criados: string[] };
+export const novoRegistro = (): Registro => ({ testes: [], criados: [] });
 
 export type ResultadoTeste = { ok: boolean; status?: number; conteudo: string };
 
@@ -49,7 +53,7 @@ export async function lerCorpo(resposta: Response): Promise<string | null> {
 
 function validarCorpo(metodo: Metodo, corpo?: string | null): void {
   if (!corpo) return;
-  if (metodo !== "POST") throw new Error("Só POST aceita corpo.");
+  if (metodo === "GET" || metodo === "DELETE") throw new Error("Só POST, PUT e PATCH aceitam corpo.");
   try {
     JSON.parse(corpo);
   } catch {
@@ -57,13 +61,37 @@ function validarCorpo(metodo: Metodo, corpo?: string | null): void {
   }
 }
 
-export async function testarApi({ metodo, caminho, corpo: envio }: Requisicao, sinal?: AbortSignal): Promise<ResultadoTeste> {
+function validarAlvo(metodo: Metodo, url: URL, criados: string[]): void {
+  if (metodo !== "PUT" && metodo !== "PATCH") return;
+  const rota = url.pathname.slice(new URL(BASE_API).pathname.length);
+  if (!criados.some((c) => rota === c || rota.startsWith(c + "/"))) {
+    throw new Error(`${metodo} só é permitido em registro criado por você nesta conversa. Crie um com POST e use o identificador dele.`);
+  }
+}
+
+/** Guarda o identificador devolvido por um POST, para liberar PUT e PATCH nesse registro. */
+function registrarCriado(rota: string, corpo: unknown, criados: string[]): void {
+  const raiz = corpo as { data?: unknown } | null;
+  const dados = (raiz?.data ?? raiz) as { uuid?: unknown; id?: unknown } | null;
+  for (const id of [dados?.uuid, dados?.id]) {
+    if ((typeof id === "string" || typeof id === "number") && /^[\w-]+$/.test(String(id))) {
+      criados.push(`${rota.replace(/\/$/, "")}/${id}`);
+    }
+  }
+}
+
+export async function testarApi(
+  { metodo, caminho, corpo: envio }: Requisicao,
+  sinal?: AbortSignal,
+  registro: Registro = novoRegistro(),
+): Promise<ResultadoTeste> {
   let url: URL;
   try {
     // Conferido também aqui, porque o valor vem da IA.
     if (!METODOS.includes(metodo)) throw new Error("Método não permitido. Use " + METODOS.join(", ") + ".");
     url = montarUrl(caminho);
     validarCorpo(metodo, envio);
+    validarAlvo(metodo, url, registro.criados);
   } catch (erro) {
     return { ok: false, conteudo: `Bloqueado: ${(erro as Error).message}` };
   }
@@ -88,6 +116,7 @@ export async function testarApi({ metodo, caminho, corpo: envio }: Requisicao, s
       cache: "no-store",
       signal: sinal ? AbortSignal.any([sinal, limite]) : limite,
     });
+    registro.testes.push({ metodo, caminho, status: resposta.status });
     const corpo = await lerCorpo(resposta);
     if (corpo === null) {
       return { ok: false, status: resposta.status, conteudo: `HTTP ${resposta.status}. Resposta grande demais; use paginação ou filtros.` };
@@ -95,7 +124,9 @@ export async function testarApi({ metodo, caminho, corpo: envio }: Requisicao, s
 
     let texto: string;
     try {
-      texto = JSON.stringify(mascarar(JSON.parse(corpo)), null, 1);
+      const json: unknown = JSON.parse(corpo);
+      if (metodo === "POST" && resposta.ok) registrarCriado(caminho.split("?")[0], json, registro.criados);
+      texto = JSON.stringify(mascarar(json), null, 1);
     } catch {
       texto = mascararTexto(corpo);
     }
