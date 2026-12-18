@@ -33,8 +33,6 @@ const novoPrazo = () => new Date(Date.now() + PRAZO_DA_TRAVA_MS);
 /** Já nasce presa. Sem título, não aparece no histórico até a primeira resposta. */
 export async function criarConversa(): Promise<Conversa> {
   const sistema = await carregarConhecimento();
-  // As que nunca tiveram resposta não servem para nada depois de um tempo.
-  await db().conversa.deleteMany({ where: { titulo: "", usadaEm: { lt: new Date(Date.now() - UM_DIA_MS) }, ...livre() } });
   const conversa: Conversa = {
     id: randomUUID(), titulo: "", sistema, mensagens: [], trocas: [], registro: novoRegistro(), ocupadaAte: novoPrazo(),
   };
@@ -43,6 +41,11 @@ export async function criarConversa(): Promise<Conversa> {
     data: { id, titulo, mensagens: [], trocas: [], registro: json(registro), usadaEm: new Date(), ocupadaAte },
   });
   return conversa;
+}
+
+/** Exclui as que nunca tiveram resposta: depois de um dia, não servem para nada. */
+export async function limparVazias(): Promise<void> {
+  await db().conversa.deleteMany({ where: { titulo: "", usadaEm: { lt: new Date(Date.now() - UM_DIA_MS) }, ...livre() } });
 }
 
 /** O raciocínio do Claude só vale com as instruções de quando foi gerado: com outras, a API pode recusar a conversa. */

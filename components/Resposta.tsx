@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import type { Custo, TrocaSalva } from "../lib/eventos.ts";
 import { resumirTestes, separarNota, separarResposta } from "../lib/resposta.ts";
 
@@ -62,7 +62,8 @@ function CustoDaResposta({ custo }: { custo: Custo }) {
   );
 }
 
-export function Resposta({ troca }: { troca: Troca }) {
+/** Com memo, digitar ou receber um trecho novo não processa de novo as respostas que não mudaram. */
+export const Resposta = memo(function Resposta({ troca }: { troca: Troca }) {
   const partes = separarResposta(troca.texto);
   const ultimo = troca.testes.at(-1);
   return (
@@ -106,4 +107,4 @@ export function Resposta({ troca }: { troca: Troca }) {
       {troca.erro && <p className="erro" role="alert">{troca.erro}</p>}
     </article>
   );
-}
+});

@@ -1,9 +1,11 @@
+import { after } from "next/server";
 import { falha, recusarSemAcesso } from "../../../lib/acesso.ts";
 import { explicarErro, responder } from "../../../lib/claude.ts";
-import { criarConversa, liberarConversa, ocuparConversa, salvarTroca } from "../../../lib/conversas.ts";
+import { criarConversa, liberarConversa, limparVazias, ocuparConversa, salvarTroca } from "../../../lib/conversas.ts";
 import type { Evento, TrocaSalva } from "../../../lib/eventos.ts";
 
 export const runtime = "nodejs";
+export const maxDuration = 300; // segundos: o máximo do plano Hobby da Vercel. Precisa ser menor que a trava da conversa.
 
 const MAX_PERGUNTA = 20_000;
 
@@ -15,9 +17,15 @@ export async function POST(req: Request) {
   if (!pergunta) return falha(400, "Escreva a dúvida do cliente.");
   if (pergunta.length > MAX_PERGUNTA) return falha(400, "Texto longo demais. Envie até 20 mil caracteres.");
 
-  const conversa = typeof dados?.conversaId === "string" ? await ocuparConversa(dados.conversaId) : await criarConversa();
+  const existente = typeof dados?.conversaId === "string" ? dados.conversaId : undefined;
+  const conversa = existente === undefined ? await criarConversa() : await ocuparConversa(existente);
   if (!conversa) return falha(404, "Esta conversa não existe mais. Comece uma nova.");
   if (conversa === "ocupada") return falha(409, "Aguarde a resposta anterior terminar.");
+
+  if (existente === undefined) {
+    // Depois da resposta, para a limpeza não atrasar a pergunta.
+    after(() => limparVazias().catch((erro: Error) => console.error("[conversas] falha ao limpar:", erro.message)));
+  }
 
   const cancelar = new AbortController();
   req.signal.addEventListener("abort", () => cancelar.abort());

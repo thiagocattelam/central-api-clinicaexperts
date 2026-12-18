@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { db } from "../lib/db.ts";
 import {
-  criarConversa, excluirConversa, lerConversa, liberarConversa, listarConversas, ocuparConversa, salvarTroca, tituloDe, type Conversa,
+  criarConversa, excluirConversa, lerConversa, liberarConversa, limparVazias, listarConversas, ocuparConversa, salvarTroca, tituloDe, type Conversa,
 } from "../lib/conversas.ts";
 import { usarBancoDeTeste } from "./db.ts";
 
@@ -74,7 +74,7 @@ test("limpa só as antigas que nunca tiveram resposta", async () => {
   await liberarConversa(vazia);
   await salvarTroca(respondida, troca("fica"));
   await db().conversa.updateMany({ where: { id: { in: [vazia.id, respondida.id] } }, data: { usadaEm: antiga } });
-  await criarConversa();
+  await limparVazias();
   assert.equal(await lerConversa(vazia.id), undefined);
   assert.ok(await lerConversa(respondida.id));
 });

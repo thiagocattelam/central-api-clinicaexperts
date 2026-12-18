@@ -139,22 +139,32 @@ O schema só muda por migration, e elas são só de UP. As regras estão em [`AG
 
 ## Produção
 
-O plano é usar a Vercel com o banco no Neon. **A publicação ainda está pendente.**
+O app está publicado na Vercel, no plano Hobby, com o banco no Neon.
 
-1. Crie o `.env.production`, que fica fora do Git, com a `DATABASE_URL_UNPOOLED`: a conexão direta do Neon, sem `-pooler`.
-2. Rode `npm run db:migrate:production` antes de publicar uma versão que dependa de migrations novas.
-3. Cadastre na Vercel, no ambiente Production, `ANTHROPIC_API_KEY`, `CLINICA_EXPERTS_API_KEY`, `SENHA_ACESSO` e
-   `DATABASE_URL` (a conexão do Neon com `-pooler`).
+### Publicar uma versão
 
-Antes de publicar, confira:
+1. Se ela depender de migrations novas, rode antes `npm run db:migrate:production`. O comando usa a `DATABASE_URL_UNPOOLED`
+   do `.env.production`, que fica fora do Git: a conexão direta do Neon, sem `-pooler`.
+2. Publique na Vercel.
+3. Se mudar uma variável na Vercel, publique de novo: ela só vale para as publicações seguintes.
 
-- **Duração:** uma resposta pode ter dezenas de testes. Veja se ela cabe no limite de duração das funções da Vercel.
+A Vercel precisa ter, no ambiente Production, `ANTHROPIC_API_KEY`, `CLINICA_EXPERTS_API_KEY`, `SENHA_ACESSO` e
+`DATABASE_URL` (a conexão do Neon com `-pooler`).
+
+### Cuidados
+
+- **Região:** o banco fica em `us-east-2` (Ohio). Em Function Regions, nas configurações do projeto na Vercel, use `cle1`,
+  que é a mesma região. O padrão, `iad1`, deixa cada consulta ao banco mais lenta.
+- **Duração:** cada resposta pode levar até 300 segundos, o máximo do Hobby (`maxDuration`, em `app/api/chat/route.ts`).
+  Se passar disso, a Vercel corta a resposta, que não é gravada, e a conversa pode ficar ocupada por até 15 minutos.
 - **Chave do Clínica Experts:** também em produção, precisa ser de uma clínica de testes.
 - **Senha:** use uma longa. Ela também assina as sessões, que duram 12 horas; trocá-la desconecta todo mundo.
 - **Várias instâncias:** podem rodar juntas, porque as conversas e a trava de conversa ocupada ficam no Postgres. Só o limite de
   tentativas de login (20 erros em 10 minutos) fica na memória e conta separado em cada instância.
+- **Cabeçalhos de segurança:** ficam em `next.config.ts`. Eles impedem abrir o app dentro de outro site, mas não limitam
+  quais scripts podem rodar.
 
-Ainda não há no projeto backup do histórico nem cabeçalhos de segurança.
+Ainda não há no projeto backup do histórico.
 
 ### Em servidor próprio
 
